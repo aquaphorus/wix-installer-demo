@@ -1,0 +1,31 @@
+# Builds both MSIs, then really installs, upgrades and uninstalls them on the agent.
+trigger:
+  branches:
+    include: ['*']
+
+pr: none # every branch push already runs the pipeline
+
+pool:
+  vmImage: windows-latest # these agents run as administrator, which demo.ps1 needs
+
+steps:
+  - task: UseDotNet@2
+    displayName: Install .NET 10 SDK
+    inputs:
+      packageType: sdk
+      version: 10.0.x
+
+  - powershell: .\build.ps1
+    displayName: Build MSIs
+
+  - powershell: .\demo.ps1 -NoPause
+    displayName: Test install, upgrade and uninstall
+    timeoutInMinutes: 10
+
+  # Runs after a failure too, so the msiexec logs are always available.
+  - task: PublishPipelineArtifact@1
+    displayName: Publish MSIs and logs
+    condition: succeededOrFailed()
+    inputs:
+      targetPath: artifacts
+      artifact: installer
