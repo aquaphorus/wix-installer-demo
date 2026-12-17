@@ -12,7 +12,7 @@
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
 
-  <!-- Each version ships its own content folder, so an upgrade visibly changes files. -->
+  <!-- Each version produces its own content folder, so an upgrade visibly changes files. -->
   <ItemGroup>
     <None Include="content\$(Version)\**"
           Link="content\%(RecursiveDir)%(Filename)%(Extension)"

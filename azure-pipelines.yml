@@ -9,6 +9,7 @@ pr: none # every branch push already runs the pipeline
 pool:
   vmImage: windows-latest # these agents run as administrator, which demo.ps1 needs
 
+# Calls the build and demo powershell installer files.
 steps:
   - task: UseDotNet@2
     displayName: Install .NET 10 SDK
