@@ -1,4 +1,5 @@
-# Builds both MSIs, then really installs, upgrades and uninstalls them on the agent.
+# CB WiX installer demo
+# Builds both MSIs and then installs, upgrades and uninstalls them on the agent
 trigger:
   branches:
     include: ['*']
