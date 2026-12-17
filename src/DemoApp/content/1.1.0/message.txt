@@ -1,0 +1,1 @@
+Hello from version 1.1.0. The upgrade changed this file.

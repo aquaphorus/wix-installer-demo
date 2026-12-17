@@ -1,0 +1,23 @@
+<Project Sdk="WixToolset.Sdk/7.0.1">
+  <PropertyGroup>
+    <!-- Accepts the WiX v7 Open Source Maintenance Fee EULA: https://wixtoolset.org/osmf/ -->
+    <AcceptEula>wix7</AcceptEula>
+    <InstallerPlatform>x64</InstallerPlatform>
+    <OutputName>WixInstallerDemo-$(Version)</OutputName>
+    <!-- Per version, so files from one version can never leak into another MSI. -->
+    <AppPublishDir>$(MSBuildProjectDirectory)\obj\publish\$(Version)\</AppPublishDir>
+    <DefineConstants>$(DefineConstants);ProductVersion=$(Version);AppPublishDir=$(AppPublishDir)</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="WixToolset.UI.wixext" Version="7.0.1" />
+    <ProjectReference Include="..\DemoApp\DemoApp.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <!-- Publish the app first; Files.wxs then harvests the publish folder. -->
+  <Target Name="PublishApp" AfterTargets="ResolveProjectReferences">
+    <RemoveDir Directories="$(AppPublishDir)" />
+    <MSBuild Projects="..\DemoApp\DemoApp.csproj" Targets="Publish"
+             Properties="Configuration=$(Configuration);PublishDir=$(AppPublishDir)" />
+  </Target>
+</Project>

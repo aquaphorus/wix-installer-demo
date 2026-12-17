@@ -1,0 +1,23 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+
+  <!-- UpgradeCode identifies the product across all versions. Never change it. -->
+  <Package Name="WiX Installer Demo"
+           Manufacturer="WiX Installer Demo"
+           Version="$(ProductVersion)"
+           UpgradeCode="9B3CEC4C-F942-42FC-921A-6412B1B29027"
+           Scope="perMachine">
+
+    <!-- Installing a newer version removes the old one; downgrades are blocked. -->
+    <MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Feature Id="Main" Title="WiX Installer Demo">
+      <ComponentGroupRef Id="AppFiles" />
+      <ComponentGroupRef Id="AppIntegration" />
+    </Feature>
+
+    <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+    <WixVariable Id="WixUILicenseRtf" Value="License.rtf" />
+  </Package>
+</Wix>
