@@ -1,5 +1,5 @@
 # CB WiX installer demo
-# Builds both MSIs and then installs, upgrades and uninstalls them on the agent
+# Builds the MSIs and the bundle, then installs, upgrades and uninstalls them on the agent
 trigger:
   branches:
     include: ['*']
@@ -18,15 +18,15 @@ steps:
       version: 10.0.x
 
   - powershell: .\build.ps1
-    displayName: Build MSIs
+    displayName: Build MSIs and bundle
 
   - powershell: .\demo.ps1 -NoPause
-    displayName: Test install, upgrade and uninstall
+    displayName: Test install, upgrade, uninstall and bundle
     timeoutInMinutes: 10
 
   # Runs after a failure too, so the msiexec logs are always available.
   - task: PublishPipelineArtifact@1
-    displayName: Publish MSIs and logs
+    displayName: Publish MSIs, bundle and logs
     condition: succeededOrFailed()
     inputs:
       targetPath: artifacts

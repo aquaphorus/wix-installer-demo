@@ -1,0 +1,32 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <!-- Installer dialog page that lists each drive's size, free space, and the space that the install needs -->
+  <!-- Does lots of scaling to the GUI of the interfaces-->
+  <Fragment>
+    <UI Id="DiskSpaceUI">
+      <Dialog Id="DiskSpaceDlg" Width="370" Height="270" Title="[ProductName] Setup">
+        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="!(loc.WixUINext)" />
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="!(loc.WixUIBack)" />
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="!(loc.WixUICancel)">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+
+        <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="WixUI_Bmp_Banner" />
+        <Control Id="Title" Type="Text" X="15" Y="6" Width="200" Height="15" Transparent="yes" NoPrefix="yes" Text="{\WixUI_Font_Title}Disk Space" />
+        <Control Id="Description" Type="Text" X="25" Y="23" Width="280" Height="15" Transparent="yes" NoPrefix="yes" Text="Check that the selected drive has enough free space." />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
+
+        <Control Id="Folder" Type="Text" X="20" Y="60" Width="330" Height="30" NoPrefix="yes" Text="[ProductName] will be installed to: [INSTALLFOLDER]" />
+        <!-- windows installer fills this list itself and highlights drives that are too full. -->
+        <Control Id="VolumeList" Type="VolumeCostList" X="20" Y="100" Width="330" Height="120" Sunken="yes" Fixed="yes" Remote="yes" Text="{85}{60}{60}{60}{60}" />
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+      </Dialog>
+
+      <!-- controls the next and back buttons to get between the InstallDirDlg and VerifyReadyDlg pages. <Order> denotes the priority of
+      dialogs, so we set it to 5 to overwrite the default navigation built into the WixUI_InstallDir page. -->
+      <Publish Dialog="InstallDirDlg" Control="Next" Event="NewDialog" Value="DiskSpaceDlg" Order="5" />
+      <Publish Dialog="DiskSpaceDlg" Control="Back" Event="NewDialog" Value="InstallDirDlg" />
+      <Publish Dialog="DiskSpaceDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg" />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="DiskSpaceDlg" Order="5" Condition="NOT Installed" />
+    </UI>
+  </Fragment>
+</Wix>

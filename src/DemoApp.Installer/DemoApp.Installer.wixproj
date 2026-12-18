@@ -4,17 +4,18 @@
     <AcceptEula>wix7</AcceptEula>
     <InstallerPlatform>x64</InstallerPlatform>
     <OutputName>WixInstallerDemo-$(Version)</OutputName>
-    <!-- Per version, so files from one version can never leak into another MSI. -->
+    <!-- per version such that files from one version can never leak into another MSI -->
     <AppPublishDir>$(MSBuildProjectDirectory)\obj\publish\$(Version)\</AppPublishDir>
     <DefineConstants>$(DefineConstants);ProductVersion=$(Version);AppPublishDir=$(AppPublishDir)</DefineConstants>
   </PropertyGroup>
 
+<!-- References the WiX extension and csproject to harvest its build output-->
   <ItemGroup>
     <PackageReference Include="WixToolset.UI.wixext" Version="7.0.1" />
     <ProjectReference Include="..\DemoApp\DemoApp.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
-  <!-- Publish the app first; Files.wxs then harvests the publish folder. -->
+  <!-- Publishes the application and harvests the publish folder -->
   <Target Name="PublishApp" AfterTargets="ResolveProjectReferences">
     <RemoveDir Directories="$(AppPublishDir)" />
     <MSBuild Projects="..\DemoApp\DemoApp.csproj" Targets="Publish"

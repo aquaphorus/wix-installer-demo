@@ -1,0 +1,28 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:bal="http://wixtoolset.org/schemas/v4/wxs/bal">
+
+  <!-- The bundle has its own UpgradeCode, separate from the MSIs it contains.
+       Only the bundle will appear in windows settings, Burn (the bootstrapper) hides the MSIs. -->
+  <Bundle Name="WiX Installer Demo"
+          Manufacturer="WiX Installer Demo"
+          Version="$(ProductVersion)"
+          UpgradeCode="E87A3651-A31E-464A-B934-CBE0EBF6FA6E">
+
+    <BootstrapperApplication>
+      <bal:WixStandardBootstrapperApplication Theme="rtfLicense"
+                                              LicenseFile="..\DemoApp.Installer\License.rtf" />
+    </BootstrapperApplication>
+
+    <!-- Burn installs the chain top to bottom and uninstalls it bottom to top.
+         If the app MSI fails, the shared MSI is rolled back too, because there
+         is no RollbackBoundary element between them. -->
+    <Chain>
+      <!-- If this exact package is already on the machine, Burn skips it and
+           registers the bundle as one more user of it. On uninstall it is only
+           removed when nothing else still depends on it. -->
+      <MsiPackage SourceFile="$(DemoShared.Installer.TargetPath)" />
+
+      <MsiPackage SourceFile="$(DemoApp.Installer.TargetPath)" />
+    </Chain>
+  </Bundle>
+</Wix>

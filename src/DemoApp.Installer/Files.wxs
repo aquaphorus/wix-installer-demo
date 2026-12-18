@@ -4,7 +4,7 @@
       <Directory Id="INSTALLFOLDER" Name="WiX Installer Demo" />
     </StandardDirectory>
 
-    <!-- Harvests everything the app publishes, except the exe authored below. -->
+    <!-- Harvests everything the app publishes, except the .exe described below -->
     <ComponentGroup Id="AppFiles" Directory="INSTALLFOLDER">
       <Files Include="$(AppPublishDir)**">
         <Exclude Files="$(AppPublishDir)DemoApp.exe" />
@@ -12,7 +12,7 @@
     </ComponentGroup>
 
     <ComponentGroup Id="AppIntegration" Directory="INSTALLFOLDER">
-      <!-- The exe is listed by hand so the Start Menu shortcut can belong to it. -->
+      <!-- the exe is listed by hand so the start menu shortcut can belong to it -->
       <Component>
         <File Id="DemoAppExe" Source="$(AppPublishDir)DemoApp.exe" KeyPath="yes">
           <Shortcut Id="StartMenuShortcut" Name="WiX Installer Demo"
@@ -21,6 +21,7 @@
         </File>
       </Component>
 
+      <!-- adds the installed version and folder to the registry; gets removed on uninstallation -->
       <Component>
         <RegistryKey Root="HKLM" Key="Software\WixInstallerDemo">
           <RegistryValue Name="Version" Value="[ProductVersion]" KeyPath="yes" />

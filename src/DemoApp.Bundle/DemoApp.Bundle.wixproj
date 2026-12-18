@@ -1,0 +1,17 @@
+<Project Sdk="WixToolset.Sdk/7.0.1">
+  <!-- Builds a setup.exe, a Burn bundle (wrapper), that installs both MSIs by chaining them together into one output. -->
+  <PropertyGroup>
+    <AcceptEula>wix7</AcceptEula>
+    <OutputType>Bundle</OutputType>
+    <OutputName>WixInstallerDemo-Setup-$(Version)</OutputName>
+    <DefineConstants>$(DefineConstants);ProductVersion=$(Version)</DefineConstants>
+  </PropertyGroup>
+
+  <!-- Building the bundle builds both MSIs first. Each reference becomes a
+       preprocessor variable such as $(DemoApp.Installer.TargetPath)... -->
+  <ItemGroup>
+    <PackageReference Include="WixToolset.BootstrapperApplications.wixext" Version="7.0.1" />
+    <ProjectReference Include="..\DemoShared.Installer\DemoShared.Installer.wixproj" />
+    <ProjectReference Include="..\DemoApp.Installer\DemoApp.Installer.wixproj" />
+  </ItemGroup>
+</Project>
