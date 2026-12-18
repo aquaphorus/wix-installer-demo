@@ -3,7 +3,7 @@
   <!-- Stands in for something that the app depends on but ships separately,
        such as a shared runtime or a driver. It can be installed on its own,
        but normally the bundle (DemoApp.Bundle) installs it for you. -->
-  <!-- In this its the <"SHAREDFOLDER"> folder-->
+  <!-- In this case its the <"SHAREDFOLDER"> folder-->
   <Package Name="WiX Installer Demo Shared Components"
            Manufacturer="WiX Installer Demo"
            Version="$(SharedVersion)"
