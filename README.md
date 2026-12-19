@@ -1,11 +1,11 @@
 # wix-installer-demo
-Proof-of-concept Windows Installer (MSI) and bootstrapper built with the WiX Toolset.
+Proof-of-concept Windows Installer (MSI) and bootstrapper built with the WiX Toolset, tested and verified in an Azure Devops pipeline.
 
 A small console app is packaged as three MSIs, 1.0.0, 1.1.0 and 1.1.1. Each version
 ships different files. You can watch an upgrade change, add, and get removed in
 the provided demo.ps1 script which shows file and registry changes at each step.
-1.0.0 to 1.1.0 is a <major upgrade>. A newer MSI replaces the previous version.
-1.1.0 to 1.1.1 is a <minor upgrade>. A patch (.msp) file that updates the previous version.
+1.0.0 to 1.1.0 is a "major upgrade". A newer MSI replaces the previous version.
+1.1.0 to 1.1.1 is a "minor upgrade". A patch (.msp) file that updates the previous version.
 
 A second, separate MSI (Shared Components) stands in for something the app depends
 on such as a runtime or redistributable or driver. `Install-WixInstallerDemo-1.1.1.exe`,
