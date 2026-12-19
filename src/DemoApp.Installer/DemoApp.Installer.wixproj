@@ -1,0 +1,39 @@
+<Project Sdk="WixToolset.Sdk/7.0.1">
+  <PropertyGroup>
+    <!-- Accepts the WiX v7 Open Source Maintenance Fee EULA: https://wixtoolset.org/osmf/ -->
+    <AcceptEula>wix7</AcceptEula>
+    <InstallerPlatform>x64</InstallerPlatform>
+    <OutputName>WixInstallerDemo-$(Version)</OutputName>
+    <!-- per version such that files from one version can never leak into another MSI -->
+    <AppPublishDir>$(MSBuildProjectDirectory)\obj\publish\$(Version)\</AppPublishDir>
+    <!-- Separate folders per version, or building one version deletes the last one's output,
+         and DemoApp.Patch needs the .wixpdb of both versions it compares. -->
+    <OutputPath>bin\$(Configuration)\$(Version)\</OutputPath>
+    <IntermediateOutputPath>obj\$(Configuration)\$(Version)\</IntermediateOutputPath>
+    <!-- Each major.minor line keeps one ProductCode. A new line (1.0 to 1.1) is a major upgrade
+         with a new ProductCode. A new third number (1.1.0 to 1.1.1) is a minor upgrade that keeps
+         it, which is what lets 1.1.1 ship as a patch. Give a new line a new GUID here. -->
+    <VersionLine>$([System.Version]::Parse($(Version)).ToString(2))</VersionLine>
+    <ProductCode Condition="'$(VersionLine)' == '1.0'">9E34700F-CC64-4517-B887-D131979C23A3</ProductCode>
+    <ProductCode Condition="'$(VersionLine)' == '1.1'">FAE1F97F-F90A-455B-9B28-BED9FF7089FE</ProductCode>
+    <DefineConstants>$(DefineConstants);ProductVersion=$(Version);ProductCode=$(ProductCode);AppPublishDir=$(AppPublishDir)</DefineConstants>
+  </PropertyGroup>
+
+<!-- References the WiX extension and csproject to harvest its build output-->
+  <ItemGroup>
+    <PackageReference Include="WixToolset.UI.wixext" Version="7.0.1" />
+    <ProjectReference Include="..\DemoApp\DemoApp.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <Target Name="CheckProductCode" BeforeTargets="BeforeBuild">
+    <Error Condition="'$(ProductCode)' == ''"
+           Text="No ProductCode for version line $(VersionLine). Add one to DemoApp.Installer.wixproj." />
+  </Target>
+
+  <!-- Publishes the application and harvests the publish folder -->
+  <Target Name="PublishApp" AfterTargets="ResolveProjectReferences">
+    <RemoveDir Directories="$(AppPublishDir)" />
+    <MSBuild Projects="..\DemoApp\DemoApp.csproj" Targets="Publish"
+             Properties="Configuration=$(Configuration);PublishDir=$(AppPublishDir)" />
+  </Target>
+</Project>

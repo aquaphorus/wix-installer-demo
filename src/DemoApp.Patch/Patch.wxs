@@ -1,0 +1,21 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <!-- A patch carries only the files that changed between two builds of the same product. Here
+       that is still most of the MSI's size, because the app is one large self-contained exe that
+       changes with every version. It only applies to a minor upgrade: both builds share a ProductCode
+       (see DemoApp.Installer.wixproj). Install it with msiexec /p. Once applied, it appears
+       under "View installed updates" in Control Panel, and AllowRemoval lets you uninstall it
+       there to go back to 1.1.0. Uninstalling the app removes the patch with it. -->
+  <Patch AllowRemoval="yes"
+         Manufacturer="WiX Installer Demo"
+         DisplayName="WiX Installer Demo $(PatchVersion) patch"
+         Description="Updates WiX Installer Demo to $(PatchVersion)"
+         Classification="Update">
+
+    <!-- The Id must be above the DiskIds the MSIs use (MediaTemplate starts at 1). -->
+    <Media Id="1000" Cabinet="Patch.cab">
+      <!-- Baseline is the version the patch applies to, Update the version it brings it to.
+           With no PatchFamily element, every difference between them goes into the patch. -->
+      <PatchBaseline Id="Baseline" BaselineFile="$(BaselinePdb)" UpdateFile="$(UpdatePdb)" />
+    </Media>
+  </Patch>
+</Wix>

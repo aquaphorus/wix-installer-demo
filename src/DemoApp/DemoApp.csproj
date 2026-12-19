@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- One exe with the runtime inside: no prerequisites on the target machine. -->
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <DebugType>embedded</DebugType>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+
+  <!-- Each version produces its own content folder, so an upgrade visibly changes files. -->
+  <ItemGroup>
+    <None Include="content\$(Version)\**"
+          Link="content\%(RecursiveDir)%(Filename)%(Extension)"
+          CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <Target Name="CheckVersionContent" BeforeTargets="BeforeBuild">
+    <Error Condition="!Exists('content\$(Version)')"
+           Text="No content for version $(Version). Add src\DemoApp\content\$(Version)." />
+  </Target>
+</Project>

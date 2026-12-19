@@ -1,0 +1,36 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+
+  <!-- Stands in for something that the app depends on but ships separately,
+       such as a shared runtime or a driver. It can be installed on its own,
+       but normally the bundle (DemoApp.Bundle) installs it for you. -->
+  <!-- In this case its the <"SHAREDFOLDER"> folder-->
+  <Package Name="WiX Installer Demo Shared Components"
+           Manufacturer="WiX Installer Demo"
+           Version="$(SharedVersion)"
+           UpgradeCode="AEB82A06-7E0C-4634-989E-96EB750FC16D"
+           Scope="perMachine">
+
+    <!-- installing a newer version removes the old one with <MajorUpgrade> and blocks downgrades -->
+    <MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <StandardDirectory Id="ProgramFiles6432Folder">
+      <Directory Id="SHAREDFOLDER" Name="WiX Installer Demo Shared" />
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="WiX Installer Demo Shared Components">
+      <!-- installs the placeholder file that stands in for the shared component -->
+      <Component Directory="SHAREDFOLDER">
+        <File Source="shared.txt" />
+      </Component>
+
+      <!-- the installer reads this key to find out whether the shared package is present or not. -->
+      <Component Directory="SHAREDFOLDER">
+        <RegistryKey Root="HKLM" Key="Software\WixInstallerDemoShared">
+          <RegistryValue Name="Version" Value="[ProductVersion]" KeyPath="yes" />
+          <RegistryValue Name="InstallDir" Value="[SHAREDFOLDER]" />
+        </RegistryKey>
+      </Component>
+    </Feature>
+  </Package>
+</Wix>

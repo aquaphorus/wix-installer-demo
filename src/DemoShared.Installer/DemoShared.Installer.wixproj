@@ -1,0 +1,12 @@
+<Project Sdk="WixToolset.Sdk/7.0.1">
+  <!-- A second, independent MSI that the bundle installs before the app.
+       It has its own UpgradeCode and version, so it ignores the -p:Version
+       that build.ps1 passes for the app. -->
+  <PropertyGroup>
+    <AcceptEula>wix7</AcceptEula>
+    <InstallerPlatform>x64</InstallerPlatform>
+    <SharedVersion>1.0.0</SharedVersion>
+    <OutputName>WixInstallerDemoShared-$(SharedVersion)</OutputName>
+    <DefineConstants>$(DefineConstants);SharedVersion=$(SharedVersion)</DefineConstants>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,26 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <!-- Custom action that calls a VBScript function from inside the MSI to record the version in the registry. -->
+  <!-- <Fragment> includes the script in the install file -->
+  <Fragment>
+    <Binary Id="DemoActionScript" SourceFile="DemoAction.vbs" />
+
+    <!-- Sets a property (gets around needing admin rights and needing to roll it back when uninstalling)
+         VBScript is being phased out, so this covers it not functioning anymore later 
+         (properly should use something like C# in most circumstances) -->
+    <CustomAction Id="SetDemoMessage" BinaryRef="DemoActionScript" VBScriptCall="SetDemoMessage"
+                  Execute="immediate" Return="ignore" />
+
+    <!-- tells the installer to run the CA after the <CostFinalize> action in the installation sequence -->
+    <InstallExecuteSequence>
+      <Custom Action="SetDemoMessage" After="CostFinalize" Condition="NOT REMOVE~=&quot;ALL&quot;" />
+    </InstallExecuteSequence>
+
+    <!-- <componentgroup> to be referenced in package.wxs to include the contents in this file when building -->
+    <ComponentGroup Id="DemoAction" Directory="INSTALLFOLDER">
+      <Component>
+        <RegistryValue Root="HKLM" Key="Software\WixInstallerDemo" Name="DemoMessage"
+                       Value="[DEMOMESSAGE]" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+  </Fragment>
+</Wix>
