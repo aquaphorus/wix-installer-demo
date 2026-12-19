@@ -1,5 +1,5 @@
 # wix-installer-demo
-Proof-of-concept Windows Installer (MSI) and bootstrapper built with the WiX Toolset.
+Proof-of-concept Windows Installer (MSI) and bootstrapper built with the WiX Toolset, tested and verified in an Azure Devops pipeline.
 
 A small console app is packaged as three MSIs, 1.0.0, 1.1.0 and 1.1.1. Each version
 ships different files. You can watch an upgrade change, add, and get removed in
