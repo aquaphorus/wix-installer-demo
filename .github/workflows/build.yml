@@ -23,5 +23,6 @@ jobs:
           name: msi
           path: |
             artifacts/*.msi
-            artifacts/*.exe
+            WixInstallerDemo-*-Patch.msp
+            Install-WixInstallerDemo-*.exe
           if-no-files-found: error

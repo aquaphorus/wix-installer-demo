@@ -1,0 +1,14 @@
+<Project Sdk="WixToolset.Sdk/7.0.1">
+  <!-- Builds a patch (.msp) that updates an installed 1.1.0 to 1.1.1 by comparing the two app MSIs.
+       Build both versions of DemoApp.Installer first: this reads their .wixpdb files, which record
+       what went into each MSI. build.ps1 passes -p:BaselineVersion=1.1.0 -p:Version=1.1.1. -->
+  <PropertyGroup>
+    <AcceptEula>wix7</AcceptEula>
+    <OutputType>Patch</OutputType>
+    <OutputName>WixInstallerDemo-$(Version)-Patch</OutputName>
+    <InstallerBin>$(MSBuildProjectDirectory)\..\DemoApp.Installer\bin\$(Configuration)\</InstallerBin>
+    <BaselinePdb>$(InstallerBin)$(BaselineVersion)\WixInstallerDemo-$(BaselineVersion).wixpdb</BaselinePdb>
+    <UpdatePdb>$(InstallerBin)$(Version)\WixInstallerDemo-$(Version).wixpdb</UpdatePdb>
+    <DefineConstants>$(DefineConstants);PatchVersion=$(Version);BaselinePdb=$(BaselinePdb);UpdatePdb=$(UpdatePdb)</DefineConstants>
+  </PropertyGroup>
+</Project>

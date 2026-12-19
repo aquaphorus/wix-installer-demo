@@ -28,13 +28,13 @@ using (var key = Registry.LocalMachine.OpenSubKey(@"Software\WixInstallerDemo"))
 }
 
 // --- Shared Components MSI registry values ----------------------------------
-// A separate MSI that only the setup.exe bundle installs, before the main MSI.
+// A separate MSI that only the bundle (Install-WixInstallerDemo-<version>.exe) installs, before the main MSI.
 Console.WriteLine();
 Console.WriteLine("Shared components (separate MSI):");
 using (var key = Registry.LocalMachine.OpenSubKey(@"Software\WixInstallerDemoShared"))
 {
     Console.WriteLine(key is null
-        ? "  (not installed: install with the setup.exe bundle to get them)"
+        ? "  (not installed: only the Install-WixInstallerDemo bundle installs them, which demo.ps1 does in Part 2)"
         : $"  version {key.GetValue("Version")} in {key.GetValue("InstallDir")}");
 }
 

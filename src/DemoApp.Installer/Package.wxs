@@ -2,9 +2,11 @@
      xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
 
   <!-- <UpgradeCode> identifies the product across all versions. Never change else the installer won't find previous versions -->
+  <!-- <ProductCode> comes from DemoApp.Installer.wixproj: it changes for a major upgrade and stays the same for a minor one -->
   <Package Name="WiX Installer Demo"
            Manufacturer="WiX Installer Demo"
            Version="$(ProductVersion)"
+           ProductCode="$(ProductCode)"
            UpgradeCode="9B3CEC4C-F942-42FC-921A-6412B1B29027"
            Scope="perMachine">
 

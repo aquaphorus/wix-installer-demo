@@ -18,15 +18,20 @@ steps:
       version: 10.0.x
 
   - powershell: .\build.ps1
-    displayName: Build MSIs and bundle
+    displayName: Build MSIs, patch and bundle
 
   - powershell: .\demo.ps1 -NoPause
-    displayName: Test install, upgrade, uninstall and bundle
+    displayName: Test install, upgrade, patch, uninstall and bundle
     timeoutInMinutes: 10
+
+  # build.ps1 leaves the installer exe and the patch in the repo root, so they join the MSIs and logs here.
+  - powershell: Copy-Item Install-WixInstallerDemo-*.exe, WixInstallerDemo-*-Patch.msp artifacts -ErrorAction SilentlyContinue
+    displayName: Collect installer exe and patch
+    condition: succeededOrFailed()
 
   # Runs after a failure too, so the msiexec logs are always available.
   - task: PublishPipelineArtifact@1
-    displayName: Publish MSIs, bundle and logs
+    displayName: Publish MSIs, patch, bundle and logs
     condition: succeededOrFailed()
     inputs:
       targetPath: artifacts

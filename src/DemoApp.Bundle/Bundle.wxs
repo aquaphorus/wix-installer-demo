@@ -8,10 +8,26 @@
           Version="$(ProductVersion)"
           UpgradeCode="E87A3651-A31E-464A-B934-CBE0EBF6FA6E">
 
+    <!-- The bundle's own window only starts the install and reports the result. The license,
+         install folder and disk space pages come from the app MSI's wizard (see below). Every
+         built-in theme has a license page, which would make the user accept the license twice,
+         so Theme.xml is a copy of one with the license and options removed. -->
     <BootstrapperApplication>
-      <bal:WixStandardBootstrapperApplication Theme="rtfLicense"
-                                              LicenseFile="..\DemoApp.Installer\License.rtf" />
+      <!-- Theme="none" packs no theme, so the bootstrapper loads thm.xml and thm.wxl from these payloads. -->
+      <bal:WixStandardBootstrapperApplication Theme="none" />
+      <Payload SourceFile="Theme.xml" Name="thm.xml" />
+      <!-- Theme.wxl is WiX's stock text for the theme, unchanged. The bootstrapper also reads
+           messages from it at run time, such as the cancel confirmation. -->
+      <Payload SourceFile="Theme.wxl" Name="thm.wxl" />
+      <Payload SourceFile="..\DemoApp.Installer\License.rtf" Name="License.rtf" />
     </BootstrapperApplication>
+    <!-- The built-in themes add this record, and the bootstrapper won't start without it.
+         Theme.xml has no control that shows the license, so it is only recorded here. -->
+    <BundleCustomDataRef Id="WixStdbaInformation">
+      <BundleElement>
+        <BundleAttribute Id="LicenseFile" Value="License.rtf" />
+      </BundleElement>
+    </BundleCustomDataRef>
 
     <!-- Burn installs the chain top to bottom and uninstalls it bottom to top.
          If the app MSI fails, the shared MSI is rolled back too, because there
@@ -22,7 +38,12 @@
            removed when nothing else still depends on it. -->
       <MsiPackage SourceFile="$(DemoShared.Installer.TargetPath)" />
 
-      <MsiPackage SourceFile="$(DemoApp.Installer.TargetPath)" />
+      <!-- Shows the app MSI's own wizard (license, folder, disk space) during a first install,
+           so the bundle looks the same as running the MSI. WixBundleUILevel 4 is the full UI,
+           so a /quiet or /passive run never stops at the wizard, and WixBundleInstalled
+           leaves it out of uninstall and repair. -->
+      <MsiPackage SourceFile="$(DemoApp.Installer.TargetPath)"
+                  bal:DisplayInternalUICondition="WixBundleUILevel = 4 AND NOT WixBundleInstalled" />
     </Chain>
   </Bundle>
 </Wix>

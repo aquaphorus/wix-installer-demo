@@ -421,6 +421,8 @@ FodyWeavers.xsd
 *.msixbundle
 *.msm
 *.msp
+# The installer exe that build.ps1 puts in the repo root
+/Install-WixInstallerDemo-*.exe
 
 # Official VS Code C# Dev Kit Extension exclusion
 #*.lscache

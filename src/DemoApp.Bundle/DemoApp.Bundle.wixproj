@@ -1,9 +1,10 @@
 <Project Sdk="WixToolset.Sdk/7.0.1">
-  <!-- Builds a setup.exe, a Burn bundle (wrapper), that installs both MSIs by chaining them together into one output. -->
+  <!-- Builds the installer exe, a Burn bundle (wrapper), that installs both MSIs by chaining them together into one output. -->
   <PropertyGroup>
     <AcceptEula>wix7</AcceptEula>
     <OutputType>Bundle</OutputType>
-    <OutputName>WixInstallerDemo-Setup-$(Version)</OutputName>
+    <!-- Starts with "Install" so it stands out from the MSIs and the patch in .\artifacts -->
+    <OutputName>Install-WixInstallerDemo-$(Version)</OutputName>
     <DefineConstants>$(DefineConstants);ProductVersion=$(Version)</DefineConstants>
   </PropertyGroup>
 
