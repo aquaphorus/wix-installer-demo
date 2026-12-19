@@ -27,14 +27,14 @@ Then it does it all again with the bundler, which installs both MSIs at once. Af
 each step it lists the file changes, registry changes, and installed programs. It also shows 
 the output of the installed app. The logs go to `.\artifacts`.
 
-To see the setup wizard instead, run `Install-WixInstallerDemo-1.1.1.exe` in this
-folder, or double-click one of the MSIs in `.\artifacts`. To try the patch by hand,
+To see the setup wizard instead, run `Install-WixInstallerDemo-1.1.1.exe`. 
+You can also test the individual MSIs in `.\artifacts`. To try the patch by hand,
 install `artifacts\WixInstallerDemo-1.1.0.msi`, then double-click
 `WixInstallerDemo-1.1.1-Patch.msp` in this folder.
 
 The full 1.1.1 MSI installs only where no 1.1.x is installed yet: as a minor upgrade
-it keeps 1.1.0's ProductCode, so Windows treats 1.1.0 as the same product already
-being there. The installers are unsigned, so Windows shows an "Unknown publisher"
+it keeps 1.1.0's ProductCode. Windows will treat 1.1.0 as if the same product is
+already there. The installers are unsigned, so Windows shows an "Unknown publisher"
 warning.
 
 ## What is shown in this project:
@@ -56,11 +56,12 @@ warning.
 
 ## Add a version yourself:
 
-Create `src\DemoApp\content\<version>` and add the version to the list in `build.ps1`,
-and keep the `UpgradeCode` unchanged. A new major or minor number (1.2.0) needs a new
-`ProductCode` in `DemoApp.Installer.wixproj`. A new third number (1.1.2) keeps the
-ProductCode and can ship as a patch: set `$patchFrom` in `build.ps1` to the version
-it updates.
+Create `src\DemoApp\content\<version>` and add the version to the list in `build.ps1`
+and keep the `UpgradeCode` unchanged. Upgrade codes represent the program internally
+and its what windows installer looks for when updating an application. A new major or
+minor number (1.2.0) needs a new `ProductCode` in `DemoApp.Installer.wixproj`.
+A new third number (1.1.2) keeps the previous ProductCode and can ship as a patch: 
+set `$patchFrom` in `build.ps1` to the version it updates.
 
 The bundle's `Theme.xml` and `Theme.wxl` come from WiX and are under the Microsoft
 Reciprocal License, as their headers say.
