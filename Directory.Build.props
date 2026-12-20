@@ -3,4 +3,12 @@
     <!-- Shared by the app and the MSI. Override with: dotnet build -p:Version=1.1.0 -->
     <Version Condition="'$(Version)' == ''">1.0.0</Version>
   </PropertyGroup>
+
+  <PropertyGroup>
+    <!-- Code signing is off unless a certificate is given: dotnet build -p:SigningCertThumbprint=<thumbprint>
+         build.ps1 passes it from -SigningCertThumbprint or the SIGNING_CERT_THUMBPRINT environment variable.
+         SignOutput turns on WiX's signing targets, which Directory.Build.targets fills in.
+         It has to be set here, in the props, because WiX reads it before the targets are imported. -->
+    <SignOutput Condition="'$(SigningCertThumbprint)' != ''">true</SignOutput>
+  </PropertyGroup>
 </Project>

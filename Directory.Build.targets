@@ -1,0 +1,55 @@
+<Project>
+  <!-- Code signing. Runs only when SigningCertThumbprint is set (see Directory.Build.props).
+
+       WiX declares empty signing targets (SignCabs, SignMsi, SignBundleEngine, SignBundle) and calls
+       them at the right moments in the build. This file redefines them to sign with
+       eng\Sign-Files.ps1, which uses PowerShell's Set-AuthenticodeSignature, so no Windows SDK
+       (signtool.exe) is needed. Directory.Build.targets is imported after WiX's own definitions,
+       so these replace them.
+
+       Order of signing:
+         1. DemoApp.exe, right after it is published and before it is harvested into the MSI.
+         2. Each MSI. Its cabinets are embedded (EmbedCab="yes"), so the MSI's signature covers them.
+         3. The patch (.msp). WiX has no signing hook for patches, so AfterSigning handles it.
+         4. The bundle, in two passes. Burn's engine is detached and signed on its own, then the
+            container holding the MSIs is reattached and the whole exe is signed again. Signing
+            the exe in one pass would break it: Burn checks the engine's signature to find the
+            attached container. -->
+
+  <PropertyGroup>
+    <SignFilesScript>$(MSBuildThisFileDirectory)eng\Sign-Files.ps1</SignFilesScript>
+    <_SignFilesCommand>powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$(SignFilesScript)" -Thumbprint "$(SigningCertThumbprint)" -TimestampUrl "$(SigningTimestampUrl)"</_SignFilesCommand>
+  </PropertyGroup>
+
+  <!-- 1. The app exe, signed in the publish folder so the MSI harvests the signed copy. -->
+  <Target Name="SignPublishedApp" AfterTargets="PublishApp"
+          Condition="'$(SignOutput)' == 'true' and '$(AppPublishDir)' != ''">
+    <ItemGroup>
+      <_AppFilesToSign Include="$(AppPublishDir)*.exe;$(AppPublishDir)*.dll" />
+    </ItemGroup>
+    <Exec Command="$(_SignFilesCommand) -Files &quot;@(_AppFilesToSign)&quot;" Condition="'@(_AppFilesToSign)' != ''" />
+  </Target>
+
+  <!-- 2. MSIs. External cabinets would be signed first and recorded in the MSI; this project has none. -->
+  <Target Name="SignCabs">
+    <Exec Command="$(_SignFilesCommand) -Files &quot;@(SignCabs)&quot;" />
+  </Target>
+
+  <Target Name="SignMsi">
+    <Exec Command="$(_SignFilesCommand) -Files &quot;@(SignMsi)&quot;" />
+  </Target>
+
+  <!-- 3. Patches: SignTargetPath is the .msp WiX just built, before it is copied to bin. -->
+  <Target Name="AfterSigning" Condition="'$(OutputType)' == 'Patch'">
+    <Exec Command="$(_SignFilesCommand) -Files &quot;@(SignTargetPath)&quot;" />
+  </Target>
+
+  <!-- 4. Bundle: first the detached engine, then the exe with its container reattached. -->
+  <Target Name="SignBundleEngine">
+    <Exec Command="$(_SignFilesCommand) -Files &quot;@(SignBundleEngine)&quot;" />
+  </Target>
+
+  <Target Name="SignBundle">
+    <Exec Command="$(_SignFilesCommand) -Files &quot;@(SignBundle)&quot;" />
+  </Target>
+</Project>

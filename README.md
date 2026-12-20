@@ -34,8 +34,38 @@ install `artifacts\WixInstallerDemo-1.1.0.msi`, then double-click
 
 The full 1.1.1 MSI installs only where no 1.1.x is installed yet: as a minor upgrade
 it keeps 1.1.0's ProductCode. Windows will treat 1.1.0 as if the same product is
-already there. The installers are unsigned, so Windows shows an "Unknown publisher"
-warning.
+already there.
+
+## Code signing:
+
+The pipelines sign every file the build ships: the app exe, each MSI, the patch and the
+installer exe. Then they check every signature before the install tests run.
+
+```powershell
+$thumbprint = .\eng\New-TestSigningCertificate.ps1   # self-signed, in CurrentUser\My, valid 30 days
+.\build.ps1 -SigningCertThumbprint $thumbprint        # signs, then fails if any file isn't signed
+.\eng\New-TestSigningCertificate.ps1 -Remove          # deletes the test certificate when you're done
+```
+
+Without a thumbprint (or `SIGNING_CERT_THUMBPRINT`), `build.ps1` builds unsigned installers.
+Windows doesn't trust the self-signed certificate, so the publisher still shows as unverified.
+In CI, `-Trust` adds it to the agent's trusted stores, so `-RequireTrustedSignatures` can
+require fully valid signatures. A real release would use a certificate from a trusted
+certificate authority, kept in Azure Key Vault or a pipeline secure file, plus a timestamp
+server (`-p:SigningTimestampUrl=...`) so signatures stay valid after the certificate expires.
+
+How it works:
+
+- `Directory.Build.props` turns on WiX's signing targets (`SignOutput`) when a thumbprint is given.
+- `Directory.Build.targets` fills in those targets. It signs with PowerShell's
+  `Set-AuthenticodeSignature` (`eng\Sign-Files.ps1`), so the Windows SDK's signtool isn't needed.
+- The app exe is signed right after it is published, so the MSI picks up the signed copy.
+- WiX has no signing hook for patches, so the `.msp` is signed in `AfterSigning`.
+- The bundle is signed in two passes. WiX detaches Burn's engine so it can be signed on its own,
+  then reattaches the container that holds the MSIs, and the whole exe is signed again. Signing
+  the exe in one pass would break it, because Burn finds its attached container through the
+  engine's signature.
+- `eng\Test-Signatures.ps1` checks that every shipped file is signed by the expected certificate.
 
 ## What is shown in this project:
 
@@ -53,6 +83,7 @@ warning.
 | A second, independent MSI with its own UpgradeCode | `DemoShared.Installer\Package.wxs` |
 | Chaining both MSIs into one installer exe (Burn bundle) | `DemoApp.Bundle\Bundle.wxs` |
 | Bundle that shows the MSI's own wizard | `DisplayInternalUICondition` in `Bundle.wxs`, and `Theme.xml` |
+| Signing the exe, MSIs, patch and bundle (two-pass engine signing) | `Directory.Build.targets` and `eng\` |
 
 ## Add a version yourself:
 

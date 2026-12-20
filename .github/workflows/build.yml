@@ -16,8 +16,11 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
-      - run: ./build.ps1
-        shell: pwsh
+      # Self-signed test certificate, trusted on this throwaway runner; sets SIGNING_CERT_THUMBPRINT.
+      - run: ./eng/New-TestSigningCertificate.ps1 -Trust
+        shell: powershell
+      - run: ./build.ps1 -RequireTrustedSignatures
+        shell: powershell
       - uses: actions/upload-artifact@v4
         with:
           name: msi

@@ -17,8 +17,14 @@ steps:
       packageType: sdk
       version: 10.0.x
 
-  - powershell: .\build.ps1
-    displayName: Build MSIs, patch and bundle
+  # A self-signed test certificate, created fresh on each (throwaway) agent and trusted there, so the
+  # install tests run signed installers. It sets SIGNING_CERT_THUMBPRINT for the steps below.
+  # A real release would load a CA-issued certificate from a secure file or Azure Key Vault instead.
+  - powershell: .\eng\New-TestSigningCertificate.ps1 -Trust
+    displayName: Create and trust a test signing certificate
+
+  - powershell: .\build.ps1 -RequireTrustedSignatures
+    displayName: Build and sign MSIs, patch and bundle
 
   - powershell: .\demo.ps1 -NoPause
     displayName: Test install, upgrade, patch, uninstall and bundle
