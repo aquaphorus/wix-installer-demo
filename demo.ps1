@@ -1,6 +1,7 @@
 #Requires -RunAsAdministrator
 # Part 1: installs 1.0.0, upgrades to 1.1.0, patches it to 1.1.1, then uninstalls, showing what changed each time.
 # Part 2: installs and uninstalls with the bundle (Install-WixInstallerDemo-<version>.exe), which chains two MSIs.
+# After each step it checks what should be installed (versions, files, registry) and fails if anything is wrong.
 # -NoPause runs every step without waiting for Enter.
 param([switch]$NoPause)
 
@@ -11,6 +12,9 @@ $artifacts = "$PSScriptRoot\artifacts"
 $installDirs = "$env:ProgramFiles\WiX Installer Demo", "$env:ProgramFiles\WiX Installer Demo Shared"
 $appExe = "$($installDirs[0])\DemoApp.exe"
 $registryKeys = 'HKLM:\Software\WixInstallerDemo', 'HKLM:\Software\WixInstallerDemoShared'
+# Each version's content files, which the checks compare the installed ones against.
+$contentSource = "$PSScriptRoot\src\DemoApp\content"
+$allContentNames = Get-ChildItem $contentSource -Recurse -File | Select-Object -ExpandProperty Name -Unique
 
 # An existing install would skew the before/after comparison.
 if ($registryKeys | Where-Object { Test-Path $_ }) {
@@ -137,11 +141,16 @@ function Show-RegistryChanges($Before, $After) {
     }
 }
 
+# The demo's entries in the uninstall registry: the MSIs and the bundle.
+function Get-UninstallEntries {
+    Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*',
+                     'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*' |
+        Where-Object { $_.DisplayName -like 'WiX Installer Demo*' }
+}
+
 # What Settings > Apps lists. Burn hides the MSIs it installs behind the bundle's entry.
 function Show-AppsEntries {
-    $entries = Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*',
-                               'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*' |
-        Where-Object { $_.DisplayName -like 'WiX Installer Demo*' }
+    $entries = Get-UninstallEntries
     Write-Host "`nInstalled programs:"
     foreach ($entry in $entries | Sort-Object DisplayName) {
         $shown = if ($entry.SystemComponent -eq 1) { 'hidden from Settings > Apps' } else { 'shown in Settings > Apps' }
@@ -149,8 +158,81 @@ function Show-AppsEntries {
     }
 }
 
-# Runs one step, then shows file and registry changes, Apps entries and the installed app's output.
-function Invoke-Step($Title, [scriptblock]$Run) {
+# Checks that what is installed is what a step should leave: the app, the shared components and
+# the bundle each at the given version, or not installed at all when it is $null.
+# Prints every check, then fails the step if any of them failed.
+function Assert-Installed($Title, $App, $Shared, $Bundle) {
+    $failures = [System.Collections.Generic.List[string]]::new()
+    function Test-That([bool]$Ok, $What) {
+        if ($Ok) { Write-Host "  ok    $What" -ForegroundColor Green }
+        else { Write-Host "  FAIL  $What" -ForegroundColor Red; $failures.Add($What) }
+    }
+
+    $entries = @(Get-UninstallEntries)
+    # MSIs register with WindowsInstaller = 1. The bundle's entry has the same name as the app MSI's,
+    # so it is told apart by its BundleUpgradeCode.
+    $appMsi = @($entries | Where-Object { $_.WindowsInstaller -eq 1 -and $_.DisplayName -eq 'WiX Installer Demo' })
+    $sharedMsi = @($entries | Where-Object { $_.WindowsInstaller -eq 1 -and $_.DisplayName -eq 'WiX Installer Demo Shared Components' })
+    $bundles = @($entries | Where-Object { $_.BundleUpgradeCode })
+    Write-Host "`nChecks:"
+
+    if ($App) {
+        Test-That ($appMsi.Count -eq 1 -and $appMsi[0].DisplayVersion -eq $App) `
+            "app MSI $App is installed, once (found: $(($appMsi.DisplayVersion -join ', ')))"
+        $values = Get-ItemProperty $registryKeys[0] -ErrorAction SilentlyContinue
+        Test-That ($values.Version -eq $App) "registry Version is $App (found: $($values.Version))"
+        # The exe's version can carry build metadata, such as 1.1.1+build.42.
+        $exeVersion = if (Test-Path $appExe) { ((Get-Item $appExe).VersionInfo.ProductVersion -split '\+')[0] }
+        Test-That ($exeVersion -eq $App) "DemoApp.exe is version $App (found: $exeVersion)"
+
+        # Every file this version ships is there with its contents, and every file only other versions ship is gone.
+        $shipped = @(Get-ChildItem "$contentSource\$App" -File)
+        foreach ($file in $shipped) {
+            $installed = "$($installDirs[0])\content\$($file.Name)"
+            Test-That ((Test-Path $installed) -and (Get-FileHash $installed).Hash -eq (Get-FileHash $file.FullName).Hash) `
+                "content\$($file.Name) is there, as $App ships it"
+        }
+        foreach ($name in $allContentNames | Where-Object { $_ -notin $shipped.Name }) {
+            Test-That (-not (Test-Path "$($installDirs[0])\content\$name")) "content\$name is gone ($App doesn't ship it)"
+        }
+
+        # VBScript isn't checked: that action may not run where VBScript has been removed, by design.
+        Test-That ($values.CSharpMessage -like "*$App*") "the C# custom action recorded $App"
+    }
+    else {
+        Test-That ($appMsi.Count -eq 0) "app MSI is not installed (found: $(($appMsi.DisplayVersion -join ', ')))"
+        Test-That (-not (Test-Path $installDirs[0])) "app folder is gone"
+        Test-That (-not (Test-Path $registryKeys[0])) "app registry key is gone"
+    }
+
+    if ($Shared) {
+        Test-That ($sharedMsi.Count -eq 1 -and $sharedMsi[0].DisplayVersion -eq $Shared) `
+            "shared components MSI $Shared is installed, once (found: $(($sharedMsi.DisplayVersion -join ', ')))"
+        Test-That ((Get-ItemProperty $registryKeys[1] -ErrorAction SilentlyContinue).Version -eq $Shared) "shared registry Version is $Shared"
+        Test-That (Test-Path "$($installDirs[1])\shared.txt") "shared.txt is there"
+    }
+    else {
+        Test-That ($sharedMsi.Count -eq 0) "shared components MSI is not installed"
+        Test-That (-not (Test-Path $installDirs[1])) "shared components folder is gone"
+        Test-That (-not (Test-Path $registryKeys[1])) "shared components registry key is gone"
+    }
+
+    if ($Bundle) {
+        Test-That ($bundles.Count -eq 1 -and $bundles[0].DisplayVersion -eq $Bundle) `
+            "bundle $Bundle is installed, once (found: $(($bundles.DisplayVersion -join ', ')))"
+    }
+    else {
+        Test-That ($bundles.Count -eq 0) "bundle is not installed"
+    }
+
+    if ($failures.Count) {
+        throw "$($failures.Count) check(s) failed after '$Title':`n  $($failures -join "`n  ")"
+    }
+}
+
+# Runs one step, then shows file and registry changes, Apps entries and the installed app's output,
+# and checks that the app, shared components and bundle are at the versions the step should leave.
+function Invoke-Step($Title, [hashtable]$Expect, [scriptblock]$Run) {
     Write-Host "`n=== $Title ===" -ForegroundColor Cyan
     $before = Get-Snapshot
     $registryBefore = Get-RegistrySnapshot
@@ -169,6 +251,7 @@ function Invoke-Step($Title, [scriptblock]$Run) {
         Write-Host "`nMessage from the C# custom action:"
         Write-Host "  | $($messages.CSharpMessage)"
     }
+    Assert-Installed $Title $Expect.App $Expect.Shared $Expect.Bundle
     if (-not $NoPause) { Read-Host "`nPress Enter to continue" | Out-Null }
 }
 
@@ -180,16 +263,20 @@ function Assert-Clean {
 }
 
 # Part 1: the main MSI on its own.
-Invoke-Step 'Install 1.0.0' { Invoke-Msi '/i' '1.0.0' '1-install' }
-Invoke-Step 'Major upgrade to 1.1.0 (full MSI)' { Invoke-Msi '/i' '1.1.0' '2-upgrade' }
-Invoke-Step 'Minor upgrade to 1.1.1 (patch)' { Invoke-Patch '1.1.1' '3-patch' }
+# Each step lists what it should leave installed; anything left out should not be installed.
+Invoke-Step 'Install 1.0.0' @{ App = '1.0.0' } { Invoke-Msi '/i' '1.0.0' '1-install' }
+# The upgrade removes retired.txt, which only 1.0.0 ships, and adds whats-new.txt.
+Invoke-Step 'Major upgrade to 1.1.0 (full MSI)' @{ App = '1.1.0' } { Invoke-Msi '/i' '1.1.0' '2-upgrade' }
+Invoke-Step 'Minor upgrade to 1.1.1 (patch)' @{ App = '1.1.1' } { Invoke-Patch '1.1.1' '3-patch' }
 # The patch keeps the ProductCode, so 1.1.1's ProductCode is the installed product's.
-Invoke-Step 'Uninstall' { Invoke-Uninstall '1.1.1' '4-uninstall' }
+Invoke-Step 'Uninstall' @{} { Invoke-Uninstall '1.1.1' '4-uninstall' }
 Assert-Clean
 
 # Part 2: the bundle, which installs the shared MSI first, then the main one.
-Invoke-Step 'Install with the bundle (two chained MSIs)' { Invoke-Bundle '/install' '5-bundle-install' }
-Invoke-Step 'Uninstall the bundle' { Invoke-Bundle '/uninstall' '6-bundle-uninstall' }
+Invoke-Step 'Install with the bundle (two chained MSIs)' @{ App = '1.1.1'; Shared = '1.0.0'; Bundle = '1.1.1' } {
+    Invoke-Bundle '/install' '5-bundle-install'
+}
+Invoke-Step 'Uninstall the bundle' @{} { Invoke-Bundle '/uninstall' '6-bundle-uninstall' }
 Assert-Clean
 
 # Waits for a key so the window stays open, but not when automated with Azure for CI purposes.
