@@ -36,6 +36,24 @@ The full 1.1.1 MSI installs only where no 1.1.x is installed yet: as a minor upg
 it keeps 1.1.0's ProductCode. Windows will treat 1.1.0 as if the same product is
 already there.
 
+## Azure pipeline:
+
+`azure-pipelines.yml` runs in three stages, each on a fresh agent:
+
+| Stage | What it does | Publishes |
+| --- | --- | --- |
+| Build | Checks NuGet packages, builds and signs everything, checks the signatures, writes the SBOM | `installer` |
+| Test | Runs `demo.ps1` on the built installers | `test-logs`, also on failure |
+| Release | Waits for approval, then checks the installers against the SBOM | `release` |
+
+Release runs only for `main`, after Test passes. The approval is set on the `release`
+environment in Azure DevOps, not in the YAML: in **Pipelines > Environments**, open `release`
+(create it if it doesn't exist yet), then **Approvals and checks > Approvals** and add the
+approvers. Without that, an environment that the first run creates has no approval and Release runs straight away.
+`eng\Test-Sbom.ps1` checks that the files being released have the SBOM's hashes, so they
+are the files that were built and tested. There is no release target yet, so the approved
+files are published as the `release` artifact.
+
 ## Code signing:
 
 The pipelines sign every file the build ships: the app exe, each MSI, the patch and the
