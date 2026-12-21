@@ -1,6 +1,6 @@
 ' Simple script that updates the registry
-' Runs inside windows installer, which provides the session object and is called by DemoAction.wxs
-Function SetDemoMessage()
+' Runs inside windows installer, which provides the session object and is called by VBScriptAction.wxs
+Function SetVBScriptMessage()
     ' Windows Installer constants (VBScript has no built-in names for them)
     Const msiMessageTypeInfo = &H04000000
     Const msiDoActionStatusSuccess = 1
@@ -10,15 +10,15 @@ Function SetDemoMessage()
     message = "Hello from VBScript! " & Session.Property("ProductName") & " " & _
               Session.Property("ProductVersion") & " was set up on " & Now
 
-    ' "DEMOMESSAGE" is called from DemoAction.wxs
-    Session.Property("DEMOMESSAGE") = message
+    ' "VBSCRIPTMESSAGE" is called from VBScriptAction.wxs
+    Session.Property("VBSCRIPTMESSAGE") = message
 
     ' Shows up in the msiexec log.
     Set record = Session.Installer.CreateRecord(1)
-    record.StringData(0) = "SetDemoMessage: [1]"
+    record.StringData(0) = "SetVBScriptMessage: [1]"
     record.StringData(1) = message
     Session.Message msiMessageTypeInfo, record
 
     ' Tells the installer the action succeeded.
-    SetDemoMessage = msiDoActionStatusSuccess
+    SetVBScriptMessage = msiDoActionStatusSuccess
 End Function

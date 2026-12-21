@@ -1,5 +1,8 @@
 # CB WiX installer demo
-# Builds the MSIs and the bundle, then installs, upgrades and uninstalls them on the agent
+# Three stages, each on a fresh agent:
+#   Build:   builds and signs the MSIs, patch and bundle, and writes the SBOM
+#   Test:    installs, upgrades, patches and uninstalls them
+#   Release: waits for approval, then checks the files against the SBOM and publishes them
 trigger:
   branches:
     include: ['*']
@@ -9,36 +12,104 @@ pr: none # every branch push already runs the pipeline
 pool:
   vmImage: windows-latest # these agents run as administrator, which demo.ps1 needs
 
-# Calls the build and demo powershell installer files.
-steps:
-  - task: UseDotNet@2
-    displayName: Install .NET 10 SDK
-    inputs:
-      packageType: sdk
-      version: 10.0.x
+stages:
+  - stage: Build
+    jobs:
+      - job: Build
+        displayName: Build, sign and write the SBOM
+        steps:
+          - task: UseDotNet@2
+            displayName: Install .NET 10 SDK
+            inputs:
+              packageType: sdk
+              version: 10.0.x
 
-  # A self-signed test certificate, created fresh on each (throwaway) agent and trusted there, so the
-  # install tests run signed installers. It sets SIGNING_CERT_THUMBPRINT for the steps below.
-  # A real release would load a CA-issued certificate from a secure file or Azure Key Vault instead.
-  - powershell: .\eng\New-TestSigningCertificate.ps1 -Trust
-    displayName: Create and trust a test signing certificate
+          # A self-signed test certificate, created fresh on each (throwaway) agent and trusted there, so
+          # the signatures can be checked as fully trusted. It sets SIGNING_CERT_THUMBPRINT for build.ps1.
+          # A real release would load a CA-issued certificate from a secure file or Azure Key Vault instead.
+          - powershell: .\eng\New-TestSigningCertificate.ps1 -Trust
+            displayName: Create and trust a test signing certificate
 
-  - powershell: .\build.ps1 -RequireTrustedSignatures
-    displayName: Build and sign MSIs, patch and bundle
+          # Also fails on NuGet packages with known vulnerabilities, and writes the SBOM to artifacts\_manifest.
+          - powershell: .\build.ps1 -RequireTrustedSignatures
+            displayName: Build and sign MSIs, patch and bundle
 
-  - powershell: .\demo.ps1 -NoPause
-    displayName: Test install, upgrade, patch, uninstall and bundle
-    timeoutInMinutes: 10
+          # build.ps1 leaves the installer exe and the patch in the repo root, so they join the MSIs here.
+          - powershell: Copy-Item Install-WixInstallerDemo-*.exe, WixInstallerDemo-*-Patch.msp artifacts
+            displayName: Collect installer exe and patch
 
-  # build.ps1 leaves the installer exe and the patch in the repo root, so they join the MSIs and logs here.
-  - powershell: Copy-Item Install-WixInstallerDemo-*.exe, WixInstallerDemo-*-Patch.msp artifacts -ErrorAction SilentlyContinue
-    displayName: Collect installer exe and patch
-    condition: succeededOrFailed()
+          - task: PublishPipelineArtifact@1
+            displayName: Publish MSIs, patch, bundle and SBOM
+            inputs:
+              targetPath: artifacts
+              artifact: installer
 
-  # Runs after a failure too, so the msiexec logs are always available.
-  - task: PublishPipelineArtifact@1
-    displayName: Publish MSIs, patch, bundle and logs
-    condition: succeededOrFailed()
-    inputs:
-      targetPath: artifacts
-      artifact: installer
+  - stage: Test
+    dependsOn: Build
+    jobs:
+      - job: Test
+        displayName: Install, upgrade, patch and uninstall
+        steps:
+          - download: current
+            artifact: installer
+            displayName: Download the build's installers
+
+          # demo.ps1 looks for the MSIs in .\artifacts and the exe and patch in the repo root, where build.ps1 puts them.
+          - powershell: |
+              New-Item -ItemType Directory -Force artifacts | Out-Null
+              Copy-Item "$(Pipeline.Workspace)\installer\*.msi" artifacts
+              Copy-Item "$(Pipeline.Workspace)\installer\*.exe", "$(Pipeline.Workspace)\installer\*.msp" .
+            displayName: Put the installers where demo.ps1 expects them
+
+          - powershell: .\demo.ps1 -NoPause
+            displayName: Test install, upgrade, patch, uninstall and bundle
+            timeoutInMinutes: 10
+
+          # These run after a failure too, so the msiexec logs are always available.
+          # demo.ps1 writes them next to the MSIs, so only the logs are copied out.
+          - powershell: |
+              New-Item -ItemType Directory -Force "$(Build.ArtifactStagingDirectory)\logs" | Out-Null
+              Copy-Item artifacts\*.log "$(Build.ArtifactStagingDirectory)\logs" -ErrorAction SilentlyContinue
+            displayName: Collect msiexec logs
+            condition: succeededOrFailed()
+
+          - task: PublishPipelineArtifact@1
+            displayName: Publish msiexec logs
+            condition: succeededOrFailed()
+            inputs:
+              targetPath: $(Build.ArtifactStagingDirectory)\logs
+              artifact: test-logs
+
+  # Only main is released, so pushes to other branches stop after Test without asking for approval.
+  - stage: Release
+    dependsOn: Test
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    jobs:
+      # The approval is set on the 'release' environment in Azure DevOps (Pipelines > Environments >
+      # release > Approvals and checks), not in this file: YAML can't define approvals. Add it before
+      # the first run on main, or the environment is created without one and Release runs unapproved.
+      - deployment: Release
+        displayName: Release the tested installers
+        environment: release
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                # Deployment jobs don't check out the repo by default; this is for eng\Test-Sbom.ps1.
+                - checkout: self
+                # Naming one artifact downloads only that one, not all of the pipeline's artifacts.
+                - download: current
+                  artifact: installer
+                  displayName: Download the build's installers
+
+                # Makes sure the files released are the ones that were built, tested and approved.
+                - powershell: .\eng\Test-Sbom.ps1 -Path "$(Pipeline.Workspace)\installer"
+                  displayName: Check the installers against the SBOM
+
+                # Nowhere to release to yet, so the approved files are published as their own artifact.
+                # A real release would upload them here instead (a GitHub release, a file share or a store).
+                - task: PublishPipelineArtifact@1
+                  displayName: Publish the released installers
+                  inputs:
+                    targetPath: $(Pipeline.Workspace)\installer
+                    artifact: release

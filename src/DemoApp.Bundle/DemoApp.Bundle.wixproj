@@ -9,7 +9,9 @@
   </PropertyGroup>
 
   <!-- Building the bundle builds both MSIs first. Each reference becomes a
-       preprocessor variable such as $(DemoApp.Installer.TargetPath)... -->
+       preprocessor variable such as $(DemoApp.Installer.TargetPath)...
+       build.ps1 builds the MSIs itself and passes -p:BuildProjectReferences=false, so the bundle
+       picks up those exact files instead of rebuilding them. -->
   <ItemGroup>
     <PackageReference Include="WixToolset.BootstrapperApplications.wixext" Version="7.0.1" />
     <ProjectReference Include="..\DemoShared.Installer\DemoShared.Installer.wixproj" />

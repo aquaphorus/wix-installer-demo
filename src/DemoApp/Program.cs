@@ -13,8 +13,9 @@ Console.WriteLine($"WiX Installer Demo {version}");
 Console.WriteLine($"Running from: {AppContext.BaseDirectory}");
 
 // --- Main MSI registry values -----------------------------------------------
-// Version and InstallDir come from Files.wxs, DemoMessage from the custom
-// action in DemoAction.wxs. The key is removed on uninstall.
+// Version and InstallDir come from Files.wxs, VBScriptMessage and CSharpMessage
+// from the custom actions in VBScriptAction.wxs and CSharpAction.wxs.
+// The key is removed on uninstall.
 Console.WriteLine();
 Console.WriteLine(@"Registry (HKLM\Software\WixInstallerDemo):");
 using (var key = Registry.LocalMachine.OpenSubKey(@"Software\WixInstallerDemo"))

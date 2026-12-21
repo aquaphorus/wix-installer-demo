@@ -36,6 +36,43 @@ The full 1.1.1 MSI installs only where no 1.1.x is installed yet: as a minor upg
 it keeps 1.1.0's ProductCode. Windows will treat 1.1.0 as if the same product is
 already there.
 
+## Azure pipeline:
+
+`azure-pipelines.yml` runs in three stages, each on a fresh agent:
+
+| Stage | What it does | Publishes |
+| --- | --- | --- |
+| Build | Checks NuGet packages, builds and signs everything, checks the signatures, writes the SBOM | `installer` |
+| Test | Runs `demo.ps1` on the built installers | `test-logs`, also on failure |
+| Release | Waits for approval, then checks the installers against the SBOM | `release` |
+
+Release runs only for `main`, after Test passes. The approval is set on the `release`
+environment in Azure DevOps, not in the YAML: in **Pipelines > Environments**, open `release`
+(create it if it doesn't exist yet), then **Approvals and checks > Approvals** and add the
+approvers. Without that, an environment that the first run creates has no approval and Release runs straight away.
+`eng\Test-Sbom.ps1` checks that the files being released have the SBOM's hashes, so they
+are the files that were built and tested. There is no release target yet, so the approved
+files are published as the `release` artifact.
+
+## GitHub releases:
+
+Pushing a version tag creates a GitHub Release (`.github\workflows\release.yml`):
+
+```powershell
+git tag v1.1.1
+git push origin v1.1.1
+```
+
+The workflow builds and signs the installers, runs `demo.ps1` on them, checks them against the
+SBOM, then creates the release. It attaches the bundle, the four MSIs, the patch and the SBOM,
+and GitHub generates the release notes from the pull requests merged since the last release.
+
+The tag must match the newest demo version in `build.ps1`, so only `v1.1.1` works now; any other
+tag fails before anything is built. The run number is added as build metadata, so the release,
+the app's displayed version and the SBOM read `1.1.1+build.42`. The MSIs keep their three-part
+versions (1.0.0, 1.1.0 and 1.1.1), because Windows Installer compares those for upgrades and
+the patch. To try it locally: `.\build.ps1 -ReleaseVersion 1.1.1 -BuildNumber 42`.
+
 ## Code signing:
 
 The pipelines sign every file the build ships: the app exe, each MSI, the patch and the
@@ -67,13 +104,29 @@ How it works:
   engine's signature.
 - `eng\Test-Signatures.ps1` checks that every shipped file is signed by the expected certificate.
 
+## Vulnerability check and SBOM:
+
+`build.ps1` runs both on every build, locally and in the pipelines.
+
+- **Vulnerability check** (`eng\Test-Vulnerabilities.ps1`): before building, runs
+  `dotnet list package --vulnerable --include-transitive` on every project under `src` and fails
+  the build if any NuGet package, including the packages other packages pull in, has a known
+  vulnerability. It prints each one with its severity and advisory link.
+- **SBOM** (`eng\New-Sbom.ps1`): after building, Microsoft's `sbom-tool` writes an SPDX 2.2
+  software bill of materials to `artifacts\_manifest\spdx_2.2\manifest.spdx.json`. It lists the
+  shipped files (the installer exe, the patch and the MSIs) with their hashes, and the NuGet
+  packages the projects use, including the .NET runtime inside the self-contained app. The tool's
+  version is pinned in `dotnet-tools.json`, and `dotnet tool restore` installs it. Both pipelines
+  publish the SBOM with the installers.
+
 ## What is shown in this project:
 
 | WiX feature | Where |
 | --- | --- |
 | Setup wizard with folder selection | `WixUI_InstallDir` in `Package.wxs` |
 | Custom wizard page showing disk space | `DiskSpaceDlg.wxs` |
-| Custom action running a VBScript | `DemoAction.wxs` and `DemoAction.vbs` |
+| Custom action running a VBScript | `VBScriptAction.wxs` and `VBScriptAction.vbs` |
+| Custom action written in C# | `CSharpAction.wxs` and `DemoApp.CustomActions\CustomActions.cs` |
 | Major upgrades that replace the old version | `UpgradeCode` and `MajorUpgrade` in `Package.wxs` |
 | Minor upgrades that keep the ProductCode | `ProductCode` in `DemoApp.Installer.wixproj` |
 | A patch (`.msp`) built from two MSIs | `DemoApp.Patch\Patch.wxs` |
