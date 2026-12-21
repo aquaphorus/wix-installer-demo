@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- A C# custom action, built into DemoApp.CustomActions.CA.dll for the MSI to run.
+       Windows Installer loads it into .NET Framework, which every supported Windows has,
+       so it targets net472 instead of the app's .NET 10. -->
+  <PropertyGroup>
+    <TargetFramework>net472</TargetFramework>
+    <!-- Accepts the WiX v7 Open Source Maintenance Fee EULA: https://wixtoolset.org/osmf/ -->
+    <AcceptEula>wix7</AcceptEula>
+  </PropertyGroup>
+
+  <!-- Supplies the Session API and packs the dll with what it needs into the .CA.dll. -->
+  <ItemGroup>
+    <PackageReference Include="WixToolset.Dtf.CustomAction" Version="7.0.1" />
+  </ItemGroup>
+</Project>

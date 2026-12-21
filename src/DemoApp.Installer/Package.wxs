@@ -18,7 +18,8 @@
     <Feature Id="Main" Title="WiX Installer Demo">
       <ComponentGroupRef Id="AppFiles" />
       <ComponentGroupRef Id="AppIntegration" />
-      <ComponentGroupRef Id="DemoAction" />
+      <ComponentGroupRef Id="VBScriptAction" />
+      <ComponentGroupRef Id="CSharpAction" />
     </Feature>
 
     <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />

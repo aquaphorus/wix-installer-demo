@@ -23,6 +23,8 @@
   <ItemGroup>
     <PackageReference Include="WixToolset.UI.wixext" Version="7.0.1" />
     <ProjectReference Include="..\DemoApp\DemoApp.csproj" ReferenceOutputAssembly="false" />
+    <!-- The C# custom action; CSharpAction.wxs embeds its .CA.dll -->
+    <ProjectReference Include="..\DemoApp.CustomActions\DemoApp.CustomActions.csproj" />
   </ItemGroup>
 
   <Target Name="CheckProductCode" BeforeTargets="BeforeBuild">

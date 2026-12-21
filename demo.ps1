@@ -163,8 +163,11 @@ function Invoke-Step($Title, [scriptblock]$Run) {
         Write-Host "`nOutput of the installed app:"
         & $appExe | ForEach-Object { "  | $_" } | Out-Host
 
+        $messages = Get-ItemProperty 'HKLM:\Software\WixInstallerDemo'
         Write-Host "`nMessage from the VBScript custom action:"
-        Write-Host "  | $((Get-ItemProperty 'HKLM:\Software\WixInstallerDemo').DemoMessage)"
+        Write-Host "  | $($messages.VBScriptMessage)"
+        Write-Host "`nMessage from the C# custom action:"
+        Write-Host "  | $($messages.CSharpMessage)"
     }
     if (-not $NoPause) { Read-Host "`nPress Enter to continue" | Out-Null }
 }

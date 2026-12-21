@@ -73,7 +73,8 @@ How it works:
 | --- | --- |
 | Setup wizard with folder selection | `WixUI_InstallDir` in `Package.wxs` |
 | Custom wizard page showing disk space | `DiskSpaceDlg.wxs` |
-| Custom action running a VBScript | `DemoAction.wxs` and `DemoAction.vbs` |
+| Custom action running a VBScript | `VBScriptAction.wxs` and `VBScriptAction.vbs` |
+| Custom action written in C# | `CSharpAction.wxs` and `DemoApp.CustomActions\CustomActions.cs` |
 | Major upgrades that replace the old version | `UpgradeCode` and `MajorUpgrade` in `Package.wxs` |
 | Minor upgrades that keep the ProductCode | `ProductCode` in `DemoApp.Installer.wixproj` |
 | A patch (`.msp`) built from two MSIs | `DemoApp.Patch\Patch.wxs` |

@@ -1,0 +1,26 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <!-- Custom action that calls a C# method from inside the MSI to record the version in the registry.
+       It does the same as VBScriptAction.wxs, written in C# instead of VBScript. -->
+  <Fragment>
+    <!-- The .CA.dll that DemoApp.CustomActions builds. The ProjectReference in DemoApp.Installer.wixproj
+         builds it first and provides this variable. -->
+    <Binary Id="CSharpActionDll"
+            SourceFile="$(DemoApp.CustomActions.TargetDir)$(DemoApp.CustomActions.TargetName).CA.dll" />
+
+    <!-- Sets a property, like the VBScript action. DllEntry is the method's name. -->
+    <CustomAction Id="SetCSharpMessage" BinaryRef="CSharpActionDll" DllEntry="SetCSharpMessage"
+                  Execute="immediate" Return="check" />
+
+    <!-- Runs right after the VBScript action. -->
+    <InstallExecuteSequence>
+      <Custom Action="SetCSharpMessage" After="SetVBScriptMessage" Condition="NOT REMOVE~=&quot;ALL&quot;" />
+    </InstallExecuteSequence>
+
+    <ComponentGroup Id="CSharpAction" Directory="INSTALLFOLDER">
+      <Component>
+        <RegistryValue Root="HKLM" Key="Software\WixInstallerDemo" Name="CSharpMessage"
+                       Value="[CSHARPMESSAGE]" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+  </Fragment>
+</Wix>
