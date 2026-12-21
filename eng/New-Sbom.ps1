@@ -30,6 +30,11 @@ $shipped.FullName | Set-Content $fileList -Encoding ascii
 dotnet tool restore | Out-Null
 if ($LASTEXITCODE -ne 0) { throw 'Restoring sbom-tool (dotnet tool restore) failed.' }
 
+# sbom-tool is built for .NET 8, but the repo only requires the .NET 10 SDK, and the Azure
+# pipeline's UseDotNet task leaves only .NET 10 available. LatestMajor runs it on the newest
+# .NET installed, so it works without .NET 8 and runs the same way on every machine.
+$previousRollForward = $env:DOTNET_ROLL_FORWARD
+$env:DOTNET_ROLL_FORWARD = 'LatestMajor'
 try {
     dotnet sbom-tool generate `
         -b $root -bl $fileList -bc "$root\src" -m $artifacts -D true `
@@ -38,6 +43,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'SBOM generation failed.' }
 }
 finally {
+    $env:DOTNET_ROLL_FORWARD = $previousRollForward
     Remove-Item $fileList -ErrorAction SilentlyContinue
 }
 Write-Host "SBOM written to $artifacts\_manifest\spdx_2.2\manifest.spdx.json" -ForegroundColor Green
