@@ -1,4 +1,9 @@
 # wix-installer-demo
+
+[![Build and test](https://github.com/aquaphorus/wix-installer-demo/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/aquaphorus/wix-installer-demo/actions/workflows/build.yml)
+
+Recent run: [build and install tests on `main`](https://github.com/aquaphorus/wix-installer-demo/actions/runs/50833801890) (Dec 21, 2026, after #7 was merged)
+
 Proof-of-concept Windows Installer (MSI) and bootstrapper built with the WiX Toolset, tested and verified in an Azure Devops pipeline.
 
 A small console app is packaged as three MSIs, 1.0.0, 1.1.0 and 1.1.1. Each version
@@ -15,12 +20,12 @@ different example dialog pages that one might expect in a typical installer.
 
 ## What is shown in this project:
 
-| WiX feature | Where |
+| Feature | Where |
 | --- | --- |
 | Setup wizard with folder selection | `WixUI_InstallDir` in `Package.wxs` |
 | Custom wizard page showing disk space | `DiskSpaceDlg.wxs` |
 | Custom action running a VBScript | `VBScriptAction.wxs` and `VBScriptAction.vbs` |
-| Custom action written in C# | `CSharpAction.wxs` and `DemoApp.CustomActions\CustomActions.cs` |
+| Custom action written in C#, loaded on .NET Framework 4 | `CSharpAction.wxs`, `DemoApp.CustomActions\CustomActions.cs` and `CustomAction.config` |
 | Major upgrades that replace the old version | `UpgradeCode` and `MajorUpgrade` in `Package.wxs` |
 | Minor upgrades that keep the ProductCode | `ProductCode` in `DemoApp.Installer.wixproj` |
 | A patch (`.msp`) built from two MSIs | `DemoApp.Patch\Patch.wxs` |
@@ -29,8 +34,13 @@ different example dialog pages that one might expect in a typical installer.
 | Silent install with logging | `demo.ps1` |
 | A second, independent MSI with its own UpgradeCode | `DemoShared.Installer\Package.wxs` |
 | Chaining both MSIs into one installer exe (Burn bundle) | `DemoApp.Bundle\Bundle.wxs` |
-| Bundle that shows the MSI's own wizard | `DisplayInternalUICondition` in `Bundle.wxs`, and `Theme.xml` |
+| Bundle that shows the MSI's wizard | `DisplayInternalUICondition` in `Bundle.wxs`, and `Theme.xml` |
 | Signing the exe, MSIs, patch and bundle (two-pass engine signing) | `Directory.Build.targets` and `eng\` |
+| A SBOM of the shipped files and packages that are checked before release | `eng\New-Sbom.ps1` and `eng\Test-Sbom.ps1` |
+| Install tests that fail on wrong versions, missing files or leftover files | `Assert-Installed` in `demo.ps1` |
+| Negative tests with a blocked downgrade, removing the patch, and repairing a deleted file | `demo.ps1` |
+| 3 stage Azure Pipeline with Build, Test and Release stages, with an approval before Release | `azure-pipelines.yml` |
+| Tag-driven GitHub releases, versioned with the build number | `.github\workflows\release.yml` |
 
 
 ## Running the demo:
