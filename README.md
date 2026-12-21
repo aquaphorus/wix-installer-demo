@@ -1,8 +1,10 @@
 # wix-installer-demo
 
 [![Build and test](https://github.com/aquaphorus/wix-installer-demo/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/aquaphorus/wix-installer-demo/actions/workflows/build.yml)
+[![Build Status](https://dev.azure.com/aquaphorus/CICD%20project/_apis/build/status%2Faquaphorus.wix-installer-demo?branchName=main)](https://dev.azure.com/aquaphorus/CICD%20project/_build/latest?definitionId=2&branchName=main)
 
-Recent run: [build and install tests on `main`](https://github.com/aquaphorus/wix-installer-demo/actions/runs/50833801890) (Dec 21, 2026, after #7 was merged)
+Recent github run: [build and install tests on `main`](https://github.com/aquaphorus/wix-installer-demo/actions/runs/50833801890) (Dec 21, 2026, after #7 was merged)
+
 
 Proof-of-concept Windows Installer (MSI) and bootstrapper built with the WiX Toolset, tested and verified in an Azure Devops pipeline.
 
