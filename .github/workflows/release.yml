@@ -1,0 +1,99 @@
+# Pushing a version tag, such as v1.1.1, builds, signs and tests the installers, then creates a
+# GitHub Release with the bundle, the MSIs, the patch, the SBOM and generated release notes.
+#   git tag v1.1.1
+#   git push origin v1.1.1
+# The tag must match the newest demo version in build.ps1. The release version adds this run's
+# number as build metadata (1.1.1+build.42); the MSIs keep their three-part versions.
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+env:
+  BUILD_NUMBER: ${{ github.run_number }}
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      # Self-signed test certificate, trusted on this throwaway runner; sets SIGNING_CERT_THUMBPRINT.
+      # A real release would sign with a CA-issued certificate kept in a secret store.
+      - run: ./eng/New-TestSigningCertificate.ps1 -Trust
+        shell: powershell
+      # Fails if the tag isn't the newest demo version, or on NuGet packages with known vulnerabilities.
+      - run: ./build.ps1 -RequireTrustedSignatures -ReleaseVersion ($env:GITHUB_REF_NAME.TrimStart('v')) -BuildNumber $env:BUILD_NUMBER
+        shell: powershell
+      # Keeps the repo's layout (MSIs and SBOM in artifacts, exe and patch in the root), which
+      # demo.ps1 and eng\Test-Sbom.ps1 expect after downloading.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer
+          path: |
+            artifacts/*.msi
+            artifacts/_manifest/
+            WixInstallerDemo-*-Patch.msp
+            Install-WixInstallerDemo-*.exe
+          if-no-files-found: error
+
+  test:
+    needs: build
+    runs-on: windows-latest # runs as administrator, which demo.ps1 needs
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: installer
+      - run: ./demo.ps1 -NoPause
+        shell: powershell
+        timeout-minutes: 10
+      # Uploaded after a failure too, so the msiexec logs are always available.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-logs
+          path: artifacts/*.log
+
+  release:
+    needs: test
+    runs-on: windows-latest
+    permissions:
+      contents: write # to create the release
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: installer
+      # Makes sure the files released are the ones that were built and tested.
+      - run: ./eng/Test-Sbom.ps1
+        shell: powershell
+      # The notes passed here go above the notes GitHub generates from the pull requests since the last release.
+      - name: Create the GitHub Release
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $version = "$($tag.TrimStart('v'))+build.$env:BUILD_NUMBER"
+          $files = @(Get-ChildItem Install-WixInstallerDemo-*.exe, WixInstallerDemo-*-Patch.msp, artifacts\*.msi) +
+                   (Get-Item artifacts\_manifest\spdx_2.2\manifest.spdx.json)
+          # Written to a file: Windows PowerShell can garble multi-line arguments to other programs.
+          @(
+            "WiX Installer Demo $version",
+            '',
+            '- `Install-WixInstallerDemo-*.exe`: the bundle, which installs the app and the shared components',
+            '- `WixInstallerDemo-*.msi`: the app on its own, in each demo version, and the shared components',
+            '- `WixInstallerDemo-*-Patch.msp`: updates an installed 1.1.0 to 1.1.1',
+            '- `manifest.spdx.json`: the SBOM, with the hashes of these files and the NuGet packages used',
+            '',
+            'Signed with a self-signed test certificate, so Windows shows the publisher as unverified.'
+          ) | Set-Content release-notes.md -Encoding ascii
+          gh release create $tag $files.FullName --verify-tag --title "WiX Installer Demo $version" --notes-file release-notes.md --generate-notes
+          if ($LASTEXITCODE -ne 0) { throw 'Creating the GitHub Release failed.' }

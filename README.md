@@ -54,6 +54,25 @@ approvers. Without that, an environment that the first run creates has no approv
 are the files that were built and tested. There is no release target yet, so the approved
 files are published as the `release` artifact.
 
+## GitHub releases:
+
+Pushing a version tag creates a GitHub Release (`.github\workflows\release.yml`):
+
+```powershell
+git tag v1.1.1
+git push origin v1.1.1
+```
+
+The workflow builds and signs the installers, runs `demo.ps1` on them, checks them against the
+SBOM, then creates the release. It attaches the bundle, the four MSIs, the patch and the SBOM,
+and GitHub generates the release notes from the pull requests merged since the last release.
+
+The tag must match the newest demo version in `build.ps1`, so only `v1.1.1` works now; any other
+tag fails before anything is built. The run number is added as build metadata, so the release,
+the app's displayed version and the SBOM read `1.1.1+build.42`. The MSIs keep their three-part
+versions (1.0.0, 1.1.0 and 1.1.1), because Windows Installer compares those for upgrades and
+the patch. To try it locally: `.\build.ps1 -ReleaseVersion 1.1.1 -BuildNumber 42`.
+
 ## Code signing:
 
 The pipelines sign every file the build ships: the app exe, each MSI, the patch and the

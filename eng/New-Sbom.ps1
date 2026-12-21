@@ -9,10 +9,13 @@
 
     Run it after build.ps1 has built the installers; build.ps1 calls it at the end.
 .PARAMETER Version
-    The product version the installers were built as.
+    The product version the installers were built as, which is in their file names.
+.PARAMETER PackageVersion
+    The version the SBOM gives the product, such as 1.1.1+build.42 for a release. Defaults to Version.
 #>
 param(
-    [Parameter(Mandatory)][string]$Version
+    [Parameter(Mandatory)][string]$Version,
+    [string]$PackageVersion = $Version
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path "$PSScriptRoot\..").Path
@@ -30,7 +33,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Restoring sbom-tool (dotnet tool restore) fail
 try {
     dotnet sbom-tool generate `
         -b $root -bl $fileList -bc "$root\src" -m $artifacts -D true `
-        -pn WixInstallerDemo -pv $Version -ps 'WiX Installer Demo' `
+        -pn WixInstallerDemo -pv $PackageVersion -ps 'WiX Installer Demo' `
         -nsb 'https://github.com/aquaphorus/wix-installer-demo' -V Warning
     if ($LASTEXITCODE -ne 0) { throw 'SBOM generation failed.' }
 }

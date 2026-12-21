@@ -7,10 +7,19 @@
 # Signing: pass a code-signing certificate's thumbprint, or set SIGNING_CERT_THUMBPRINT, and every
 # file is signed and then checked. Without one, the build is unsigned. For a test certificate:
 #   .\build.ps1 -SigningCertThumbprint (.\eng\New-TestSigningCertificate.ps1)
+#
+# Releases: .github\workflows\release.yml passes -ReleaseVersion from the pushed tag and -BuildNumber
+# from the run. The build number is added to the app's displayed version and the SBOM as build
+# metadata (1.1.1+build.42). The MSIs keep their three-part versions, which Windows Installer
+# compares for upgrades and the patch.
 param(
     [string]$SigningCertThumbprint = $env:SIGNING_CERT_THUMBPRINT,
     # Also require the signatures to be trusted by Windows (the pipelines trust the test certificate first).
-    [switch]$RequireTrustedSignatures
+    [switch]$RequireTrustedSignatures,
+    # The version being released, such as 1.1.1 from the tag v1.1.1. It must be the newest demo version.
+    [string]$ReleaseVersion,
+    # Added to the version as build metadata.
+    [string]$BuildNumber
 )
 $ErrorActionPreference = 'Stop'
 $src = "$PSScriptRoot\src"
@@ -19,6 +28,17 @@ $artifacts = "$PSScriptRoot\artifacts"
 $versions = '1.0.0', '1.1.0', '1.1.1'
 $patchFrom = '1.1.0'
 $latest = $versions[-1]
+
+# A release ships the newest version, so a tag for any other version is a mistake.
+if ($ReleaseVersion -and $ReleaseVersion -ne $latest) {
+    throw "Release version $ReleaseVersion doesn't match the newest demo version, $latest. Tag v$latest, or add $ReleaseVersion to `$versions in build.ps1."
+}
+
+# The app's displayed version (InformationalVersion): the version, plus the build number if there is one.
+function Get-VersionArgs($Version) {
+    if ($BuildNumber) { "-p:InformationalVersion=$Version+build.$BuildNumber" }
+}
+
 # Extra arguments for every dotnet build. Setting SigningCertThumbprint turns on signing (Directory.Build.props).
 $signArgs = @()
 if ($SigningCertThumbprint) {
@@ -42,7 +62,8 @@ Remove-Item "$PSScriptRoot\Install-WixInstallerDemo-*.exe", "$PSScriptRoot\WixIn
 
 # Builds one app MSI per version, so demo.ps1 can install one and upgrade to the next.
 foreach ($version in $versions) {
-    dotnet build "$src\DemoApp.Installer\DemoApp.Installer.wixproj" -c Release "-p:Version=$version" @signArgs
+    $versionArgs = @(Get-VersionArgs $version)
+    dotnet build "$src\DemoApp.Installer\DemoApp.Installer.wixproj" -c Release "-p:Version=$version" @versionArgs @signArgs
     if ($LASTEXITCODE -ne 0) { throw "Build of $version failed." }
     Copy-Item "$src\DemoApp.Installer\bin\Release\$version\WixInstallerDemo-$version.msi" $artifacts
 }
@@ -52,11 +73,25 @@ dotnet build "$src\DemoApp.Patch\DemoApp.Patch.wixproj" -c Release "-p:Version=$
 if ($LASTEXITCODE -ne 0) { throw "Build of the patch failed." }
 Copy-Item "$src\DemoApp.Patch\bin\Release\WixInstallerDemo-$latest-Patch.msp" $PSScriptRoot
 
-# The bundle chains the shared MSI and the newest app MSI into one installer exe.
-dotnet build "$src\DemoApp.Bundle\DemoApp.Bundle.wixproj" -c Release "-p:Version=$latest" @signArgs
-if ($LASTEXITCODE -ne 0) { throw "Build of the bundle failed." }
+# The shared components MSI, which only the bundle installs.
+dotnet build "$src\DemoShared.Installer\DemoShared.Installer.wixproj" -c Release @signArgs
+if ($LASTEXITCODE -ne 0) { throw "Build of the shared components MSI failed." }
 Copy-Item "$src\DemoShared.Installer\bin\Release\WixInstallerDemoShared-*.msi" $artifacts
+
+# The bundle chains the shared MSI and the newest app MSI into one installer exe.
+# BuildProjectReferences=false makes it use the MSIs built above instead of rebuilding them: every
+# MSI build gets a new package code, so a rebuilt one wouldn't be identical to the one shipped on its own.
+dotnet build "$src\DemoApp.Bundle\DemoApp.Bundle.wixproj" -c Release "-p:Version=$latest" -p:BuildProjectReferences=false @signArgs
+if ($LASTEXITCODE -ne 0) { throw "Build of the bundle failed." }
 Copy-Item "$src\DemoApp.Bundle\bin\Release\Install-WixInstallerDemo-$latest.exe" $PSScriptRoot
+
+# The MSIs in the bundle must be the ones in artifacts. If the bundle build rebuilt one, it fails here.
+foreach ($msi in "DemoApp.Installer\bin\Release\$latest\WixInstallerDemo-$latest.msi", 'DemoShared.Installer\bin\Release\WixInstallerDemoShared-*.msi') {
+    $built = Get-Item "$src\$msi"
+    if ((Get-FileHash $built.FullName).Hash -ne (Get-FileHash "$artifacts\$($built.Name)").Hash) {
+        throw "$($built.Name) was rebuilt by the bundle build, so the bundle's copy differs from the one in artifacts."
+    }
+}
 
 Get-ChildItem "$PSScriptRoot\Install-WixInstallerDemo-*.exe", "$PSScriptRoot\WixInstallerDemo-*-Patch.msp", "$artifacts\*.msi" |
     Select-Object @{ n = 'Folder'; e = { $_.Directory.Name } }, Name, Length | Out-Host
@@ -69,7 +104,8 @@ if ($SigningCertThumbprint) {
 
 # The SBOM records the hashes of the final, signed files, so it is made last.
 Write-Host 'Writing the SBOM:'
-& "$PSScriptRoot\eng\New-Sbom.ps1" -Version $latest
+$sbomVersion = if ($BuildNumber) { "$latest+build.$BuildNumber" } else { $latest }
+& "$PSScriptRoot\eng\New-Sbom.ps1" -Version $latest -PackageVersion $sbomVersion
 
 # Waits for a key so the window stays open, but not when automated with Azure for CI purposes.
 if (-not $env:CI -and -not $env:TF_BUILD -and -not [Console]::IsInputRedirected) {
