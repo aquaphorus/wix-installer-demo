@@ -21,6 +21,8 @@ jobs:
         shell: powershell
       - run: ./build.ps1 -RequireTrustedSignatures
         shell: powershell
+      # Keeps the repo's layout (MSIs and SBOM in artifacts, exe and patch in the root),
+      # which demo.ps1 expects after the test job downloads it.
       - uses: actions/upload-artifact@v4
         with:
           name: msi
@@ -30,3 +32,22 @@ jobs:
             WixInstallerDemo-*-Patch.msp
             Install-WixInstallerDemo-*.exe
           if-no-files-found: error
+
+  # Installs, upgrades, patches and uninstalls the built installers on a fresh runner.
+  test:
+    needs: build
+    runs-on: windows-latest # runs as administrator, which demo.ps1 needs
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: msi
+      - run: ./demo.ps1 -NoPause
+        shell: powershell
+        timeout-minutes: 10
+      # Uploaded after a failure too, so the msiexec logs are always available.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-logs
+          path: artifacts/*.log
