@@ -103,20 +103,6 @@ environment in Azure DevOps.
 are the files that were built and tested. There is no release target yet, so the approved
 files are published as the `release` artifact.
 
-## GitHub releases:
-
-Pushing a version tag creates a GitHub Release (`.github\workflows\release.yml`):
-
-```powershell
-git tag v1.1.1
-git push origin v1.1.1
-```
-
-The workflow builds and signs the installers, runs `demo.ps1` on them, checks them against the
-SBOM, then creates the release. It attaches the bundle, the four MSIs, the patch and the SBOM,
-and GitHub generates the release notes from the pull requests merged since the last release.
-
-
 ## Code signing:
 
 The pipelines sign every file the build ships: the app exe, each MSI, the patch and the
