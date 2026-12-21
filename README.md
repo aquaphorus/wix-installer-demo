@@ -4,16 +4,13 @@
 
 [![Build Status](https://dev.azure.com/aquaphorus/CICD%20project/_apis/build/status%2Faquaphorus.wix-installer-demo?branchName=main)](https://dev.azure.com/aquaphorus/CICD%20project/_build/latest?definitionId=2&branchName=main)
 
-Recent github run: [build and install tests on `main`](https://github.com/aquaphorus/wix-installer-demo/actions/runs/50833801890) (Dec 21, 2026, after #7 was merged)
-
-
-Proof-of-concept Windows Installer (MSI) and bootstrapper built with the WiX Toolset, tested and verified in an Azure Devops pipeline.
+Proof-of-concept Windows Installer (MSI) and bootstrapper built with the WiX Toolset, tested and verified in Azure DevOps and GitHub Actions pipelines.
 
 A small console app is packaged as three MSIs, 1.0.0, 1.1.0 and 1.1.1. Each version
-ships different files. You can watch an upgrade change, add, and get removed in
-the provided demo.ps1 script which shows file and registry changes at each step.
+ships different files. You can watch an upgrade change, add and remove files with
+the provided demo.ps1 script, which shows file and registry changes at each step.
 1.0.0 to 1.1.0 is a "major upgrade". A newer MSI replaces the previous version.
-1.1.0 to 1.1.1 is a "minor upgrade". A patch (.msp) file that updates the previous version.
+1.1.0 to 1.1.1 is a "minor upgrade". A patch (.msp) file updates the previous version.
 
 A second, separate MSI (Shared Components) stands in for something the app depends
 on such as a runtime or redistributable or driver. `Install-WixInstallerDemo-1.1.1.exe`,
@@ -39,10 +36,10 @@ different example dialog pages that one might expect in a typical installer.
 | Chaining both MSIs into one installer exe (Burn bundle) | `DemoApp.Bundle\Bundle.wxs` |
 | Bundle that shows the MSI's wizard | `DisplayInternalUICondition` in `Bundle.wxs`, and `Theme.xml` |
 | Signing the exe, MSIs, patch and bundle (two-pass engine signing) | `Directory.Build.targets` and `eng\` |
-| A SBOM of the shipped files and packages that are checked before release | `eng\New-Sbom.ps1` and `eng\Test-Sbom.ps1` |
+| An SBOM of the shipped files and packages that are checked before release | `eng\New-Sbom.ps1` and `eng\Test-Sbom.ps1` |
 | Install tests that fail on wrong versions, missing files or leftover files | `Assert-Installed` in `demo.ps1` |
 | Negative tests with a blocked downgrade, removing the patch, and repairing a deleted file | `demo.ps1` |
-| 3 stage Azure Pipeline with Build, Test and Release stages, with an approval before Release | `azure-pipelines.yml` |
+| 3-stage Azure pipeline with Build, Test and Release stages, with an approval before Release | `azure-pipelines.yml` |
 | Tag-driven GitHub releases, versioned with the build number | `.github\workflows\release.yml` |
 
 
@@ -51,7 +48,7 @@ different example dialog pages that one might expect in a typical installer.
 Requires the .NET 10 SDK (10.0.400 or later). WiX itself comes from NuGet.
 
 ```powershell
-.\build.ps1    # builds the installer executable and the patch .msp. Generated MSI file go in \artifacts.
+.\build.ps1    # builds the installer executable and the patch .msp. The MSIs go in .\artifacts.
 .\demo.ps1     # run as administrator
 ```
 
@@ -77,8 +74,8 @@ already there.
 
 ## Add a version yourself:
 
-If you'd like to test addinga verison yourself, create `src\DemoApp\content\<version>` and add the version to the list in `build.ps1` and keep the `UpgradeCode` unchanged. Upgrade codes represent 
-the program internally and its what windows installer looks for when updating an application. 
+If you'd like to test adding a version yourself, create `src\DemoApp\content\<version>` and add the version to the list in `build.ps1` and keep the `UpgradeCode` unchanged. Upgrade codes represent 
+the program internally and it's what Windows Installer looks for when updating an application. 
 A new major or minor number (1.2.0) needs a new `ProductCode` in `DemoApp.Installer.wixproj`.
 A new third number (1.1.2) keeps the previous ProductCode and can ship as a patch: 
 set `$patchFrom` in `build.ps1` to the version it updates.
@@ -88,7 +85,7 @@ Reciprocal License, as their headers say.
 
 ## Azure pipeline:
 
-`azure-pipelines.yml` runs in three stages on seperate agents:
+`azure-pipelines.yml` runs in three stages on separate agents:
 
 | Stage | Execution | Publishes |
 | --- | --- | --- |
@@ -102,6 +99,17 @@ environment in Azure DevOps.
 `eng\Test-Sbom.ps1` checks that the files being released have the SBOM's hashes so that they
 are the files that were built and tested. There is no release target yet, so the approved
 files are published as the `release` artifact.
+
+## GitHub Actions:
+
+`build.yml` builds and tests every push to `main` and every pull request, like the Azure pipeline's
+Build and Test stages. Pushing a version tag runs `release.yml`, which also checks the installers
+against the SBOM and then creates a GitHub Release with them attached:
+
+```powershell
+git tag v1.1.1        # must match the newest version in build.ps1
+git push origin v1.1.1
+```
 
 ## Code signing:
 
@@ -117,14 +125,14 @@ $thumbprint = .\eng\New-TestSigningCertificate.ps1   # self-signed, in CurrentUs
 
 - `Directory.Build.props` turns on WiX's signing targets (`SignOutput`) when a thumbprint is given.
 - `Directory.Build.targets` fills in those targets. It signs with PowerShell's
-  `Set-AuthenticodeSignature` (`eng\Sign-Files.ps1`)
+  `Set-AuthenticodeSignature` (`eng\Sign-Files.ps1`).
 - The app exe is signed right after it is published, so the MSI picks up the signed copy.
 - WiX has no signing hook for patches, so the `.msp` is signed in `AfterSigning`.
 - `eng\Test-Signatures.ps1` checks that every shipped file is signed by the expected certificate.
 
 ## Vulnerability check and SBOM:
 
-`build.ps1` runs both on every build both locally and in the pipelines.
+`build.ps1` runs both on every build, locally and in the pipelines.
 
 - **Vulnerability check** (`eng\Test-Vulnerabilities.ps1`): before building, runs
   `dotnet list package --vulnerable --include-transitive` on every project under `src` and fails
