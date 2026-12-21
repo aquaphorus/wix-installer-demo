@@ -18,6 +18,7 @@ a bundler, chains it with the MSI with the demo app so that both install and uni
 as one single product. Both MSIs contain a setup wizard that steps the user through
 different example dialog pages that one might expect in a typical installer.
 
+
 ## What is shown in this project:
 
 | Feature | Where |
@@ -83,6 +84,7 @@ set `$patchFrom` in `build.ps1` to the version it updates.
 The bundle's `Theme.xml` and `Theme.wxl` come from WiX and are under the Microsoft
 Reciprocal License, as their headers say.
 
+
 ## Azure pipeline:
 
 `azure-pipelines.yml` runs in three stages on separate agents:
@@ -130,6 +132,7 @@ $thumbprint = .\eng\New-TestSigningCertificate.ps1   # self-signed, in CurrentUs
 - WiX has no signing hook for patches, so the `.msp` is signed in `AfterSigning`.
 - `eng\Test-Signatures.ps1` checks that every shipped file is signed by the expected certificate.
 
+
 ## Vulnerability check and SBOM:
 
 `build.ps1` runs both on every build, locally and in the pipelines.
@@ -143,6 +146,7 @@ $thumbprint = .\eng\New-TestSigningCertificate.ps1   # self-signed, in CurrentUs
   shipped files (the installer exe, the patch and the MSIs) with their hashes, and the NuGet
   packages the projects use, including the .NET runtime inside the self-contained app. Both pipelines
   publish the SBOM with the installers.
+
 
 ## WiX license
 
