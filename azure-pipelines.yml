@@ -37,7 +37,7 @@ steps:
 
   # Runs after a failure too, so the msiexec logs are always available.
   - task: PublishPipelineArtifact@1
-    displayName: Publish MSIs, patch, bundle and logs
+    displayName: Publish MSIs, patch, bundle, SBOM and logs
     condition: succeededOrFailed()
     inputs:
       targetPath: artifacts

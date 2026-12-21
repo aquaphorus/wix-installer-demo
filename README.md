@@ -67,6 +67,21 @@ How it works:
   engine's signature.
 - `eng\Test-Signatures.ps1` checks that every shipped file is signed by the expected certificate.
 
+## Vulnerability check and SBOM:
+
+`build.ps1` runs both on every build, locally and in the pipelines.
+
+- **Vulnerability check** (`eng\Test-Vulnerabilities.ps1`): before building, runs
+  `dotnet list package --vulnerable --include-transitive` on every project under `src` and fails
+  the build if any NuGet package, including the packages other packages pull in, has a known
+  vulnerability. It prints each one with its severity and advisory link.
+- **SBOM** (`eng\New-Sbom.ps1`): after building, Microsoft's `sbom-tool` writes an SPDX 2.2
+  software bill of materials to `artifacts\_manifest\spdx_2.2\manifest.spdx.json`. It lists the
+  shipped files (the installer exe, the patch and the MSIs) with their hashes, and the NuGet
+  packages the projects use, including the .NET runtime inside the self-contained app. The tool's
+  version is pinned in `dotnet-tools.json`, and `dotnet tool restore` installs it. Both pipelines
+  publish the SBOM with the installers.
+
 ## What is shown in this project:
 
 | WiX feature | Where |

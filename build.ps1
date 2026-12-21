@@ -1,6 +1,9 @@
 # Builds the demo MSIs into .\artifacts. The two files a user runs, the installer exe and the
 # patch, go next to this script so they are easy to find.
 #
+# Before building, fails if any NuGet package has a known vulnerability (eng\Test-Vulnerabilities.ps1).
+# After building, writes an SBOM of the installers to artifacts\_manifest (eng\New-Sbom.ps1).
+#
 # Signing: pass a code-signing certificate's thumbprint, or set SIGNING_CERT_THUMBPRINT, and every
 # file is signed and then checked. Without one, the build is unsigned. For a test certificate:
 #   .\build.ps1 -SigningCertThumbprint (.\eng\New-TestSigningCertificate.ps1)
@@ -26,9 +29,15 @@ if ($SigningCertThumbprint) {
 else {
     Write-Host 'No signing certificate given: building unsigned installers.' -ForegroundColor Yellow
 }
+
+# Stops before building anything if a package has a known vulnerability.
+Write-Host 'Checking NuGet packages for known vulnerabilities:'
+& "$PSScriptRoot\eng\Test-Vulnerabilities.ps1"
+
 New-Item -ItemType Directory -Force $artifacts | Out-Null
-# Clears installers from earlier builds, so only this build's files are left. Logs stay.
+# Clears installers and the SBOM from earlier builds, so only this build's files are left. Logs stay.
 Remove-Item "$artifacts\*" -Include *.msi, *.msp, *.exe
+Remove-Item "$artifacts\_manifest" -Recurse -ErrorAction SilentlyContinue
 Remove-Item "$PSScriptRoot\Install-WixInstallerDemo-*.exe", "$PSScriptRoot\WixInstallerDemo-*-Patch.msp"
 
 # Builds one app MSI per version, so demo.ps1 can install one and upgrade to the next.
@@ -57,6 +66,10 @@ if ($SigningCertThumbprint) {
     Write-Host 'Checking signatures:'
     & "$PSScriptRoot\eng\Test-Signatures.ps1" -Thumbprint $SigningCertThumbprint -RequireTrusted:$RequireTrustedSignatures
 }
+
+# The SBOM records the hashes of the final, signed files, so it is made last.
+Write-Host 'Writing the SBOM:'
+& "$PSScriptRoot\eng\New-Sbom.ps1" -Version $latest
 
 # Waits for a key so the window stays open, but not when automated with Azure for CI purposes.
 if (-not $env:CI -and -not $env:TF_BUILD -and -not [Console]::IsInputRedirected) {
