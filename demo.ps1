@@ -1,5 +1,7 @@
 #Requires -RunAsAdministrator
 # Part 1: installs 1.0.0, upgrades to 1.1.0, patches it to 1.1.1, then uninstalls, showing what changed each time.
+#   Along the way it checks that a downgrade to 1.0.0 is blocked, that removing the patch returns
+#   to 1.1.0, and that a repair restores a deleted file.
 # Part 2: installs and uninstalls with the bundle (Install-WixInstallerDemo-<version>.exe), which chains two MSIs.
 # After each step it checks what should be installed (versions, files, registry) and fails if anything is wrong.
 # -NoPause runs every step without waiting for Enter.
@@ -33,44 +35,76 @@ function Get-Artifact($Name) {
     $path
 }
 
-# Runs an installer, waits for it, and fails on an error exit code.
-function Invoke-Installer($File, $Arguments, $Display) {
+# Runs an installer and waits for it. Fails on an error exit code, or, with -ExpectFailure, when it
+# succeeds. Returns the exit code.
+function Invoke-Installer($File, $Arguments, $Display, [switch]$ExpectFailure) {
     Write-Host "> $Display" -ForegroundColor DarkGray
     $process = Start-Process $File -Wait -PassThru -ArgumentList $Arguments
     # 3010 means success, restart needed.
-    if ($process.ExitCode -notin 0, 3010) { throw "$Display failed with $($process.ExitCode). See the log in $artifacts" }
+    $succeeded = $process.ExitCode -in 0, 3010
+    if ($ExpectFailure -and $succeeded) { throw "$Display succeeded, but it should have been blocked." }
+    if (-not $ExpectFailure -and -not $succeeded) { throw "$Display failed with $($process.ExitCode). See the log in $artifacts" }
+    $process.ExitCode
 }
 
-# Installs (/i) one MSI version silently, with a verbose log.
-function Invoke-Msi($Action, $Version, $LogName) {
+# Installs (/i) one MSI version silently, with a verbose log. -ExpectFailure: see Invoke-Installer.
+function Invoke-Msi($Action, $Version, $LogName, [switch]$ExpectFailure) {
     $msi = Get-Artifact "WixInstallerDemo-$Version.msi"
     Invoke-Installer msiexec.exe "$Action `"$msi`" /qn /norestart /l*v `"$artifacts\$LogName.log`"" `
-        "msiexec $Action WixInstallerDemo-$Version.msi /qn /l*v $LogName.log"
+        "msiexec $Action WixInstallerDemo-$Version.msi /qn /l*v $LogName.log" -ExpectFailure:$ExpectFailure
+}
+
+# Reads a value from an MSI's Property table, such as its ProductCode.
+function Get-MsiProperty($Msi, $Property) {
+    $installer = New-Object -ComObject WindowsInstaller.Installer
+    $database = $installer.GetType().InvokeMember('OpenDatabase', 'InvokeMethod', $null, $installer, @($Msi, 0))
+    $view = $database.GetType().InvokeMember('OpenView', 'InvokeMethod', $null, $database,
+        @("SELECT Value FROM Property WHERE Property = '$Property'"))
+    $view.GetType().InvokeMember('Execute', 'InvokeMethod', $null, $view, $null)
+    $record = $view.GetType().InvokeMember('Fetch', 'InvokeMethod', $null, $view, $null)
+    $record.GetType().InvokeMember('StringData', 'GetProperty', $null, $record, 1)
 }
 
 # Uninstalls the product an MSI belongs to by its ProductCode, silently, with a verbose log.
 # Passing the .msi itself only works with the exact package that was installed: any other build
 # with the same ProductCode, such as the 1.1.1 MSI over a patched 1.1.0, fails with error 1638.
 function Invoke-Uninstall($Version, $LogName) {
-    $msi = Get-Artifact "WixInstallerDemo-$Version.msi"
-    $installer = New-Object -ComObject WindowsInstaller.Installer
-    $database = $installer.GetType().InvokeMember('OpenDatabase', 'InvokeMethod', $null, $installer, @($msi, 0))
-    $view = $database.GetType().InvokeMember('OpenView', 'InvokeMethod', $null, $database,
-        @("SELECT Value FROM Property WHERE Property = 'ProductCode'"))
-    $view.GetType().InvokeMember('Execute', 'InvokeMethod', $null, $view, $null)
-    $record = $view.GetType().InvokeMember('Fetch', 'InvokeMethod', $null, $view, $null)
-    $productCode = $record.GetType().InvokeMember('StringData', 'GetProperty', $null, $record, 1)
-    Invoke-Installer msiexec.exe "/x $productCode /qn /norestart /l*v `"$artifacts\$LogName.log`"" `
+    $productCode = Get-MsiProperty (Get-Artifact "WixInstallerDemo-$Version.msi") ProductCode
+    $null = Invoke-Installer msiexec.exe "/x $productCode /qn /norestart /l*v `"$artifacts\$LogName.log`"" `
         "msiexec /x $productCode /qn /l*v $LogName.log"
+}
+
+# Repairs the installed product the way Settings > Apps does (REINSTALLMODE omus): reinstalls
+# missing or older files and rewrites the product's registry values.
+function Invoke-Repair($Version, $LogName) {
+    $productCode = Get-MsiProperty (Get-Artifact "WixInstallerDemo-$Version.msi") ProductCode
+    $null = Invoke-Installer msiexec.exe "/fomus $productCode /qn /norestart /l*v `"$artifacts\$LogName.log`"" `
+        "msiexec /fomus $productCode /qn /l*v $LogName.log"
+}
+
+# The patch file, which build.ps1 puts next to the scripts, not in .\artifacts.
+function Get-PatchFile($Version) {
+    $msp = "$PSScriptRoot\WixInstallerDemo-$Version-Patch.msp"
+    if (-not (Test-Path $msp)) { throw "$msp not found. Run .\build.ps1 first." }
+    $msp
 }
 
 # Applies a patch (.msp) to the installed product silently, with a verbose log.
 function Invoke-Patch($Version, $LogName) {
-    # build.ps1 puts the patch next to the scripts, not in .\artifacts.
-    $msp = "$PSScriptRoot\WixInstallerDemo-$Version-Patch.msp"
-    if (-not (Test-Path $msp)) { throw "$msp not found. Run .\build.ps1 first." }
-    Invoke-Installer msiexec.exe "/p `"$msp`" /qn /norestart /l*v `"$artifacts\$LogName.log`"" `
+    $msp = Get-PatchFile $Version
+    $null = Invoke-Installer msiexec.exe "/p `"$msp`" /qn /norestart /l*v `"$artifacts\$LogName.log`"" `
         "msiexec /p WixInstallerDemo-$Version-Patch.msp /qn /l*v $LogName.log"
+}
+
+# Removes a patch, which returns the product to the version it patched, silently, with a verbose log.
+# The patch's code is the first GUID in the .msp's summary information (its revision number).
+function Invoke-PatchRemoval($Version, $ProductVersion, $LogName) {
+    $installer = New-Object -ComObject WindowsInstaller.Installer
+    $summary = $installer.GetType().InvokeMember('SummaryInformation', 'GetProperty', $null, $installer, @((Get-PatchFile $Version), 0))
+    $patchCode = $summary.GetType().InvokeMember('Property', 'GetProperty', $null, $summary, 9).Substring(0, 38)
+    $productCode = Get-MsiProperty (Get-Artifact "WixInstallerDemo-$ProductVersion.msi") ProductCode
+    $null = Invoke-Installer msiexec.exe "/i $productCode MSIPATCHREMOVE=$patchCode /qn /norestart /l*v `"$artifacts\$LogName.log`"" `
+        "msiexec /i $productCode MSIPATCHREMOVE=$patchCode /qn /l*v $LogName.log"
 }
 
 # Installs or uninstalls the newest bundle silently.
@@ -78,7 +112,7 @@ function Invoke-Patch($Version, $LogName) {
 function Invoke-Bundle($Action, $LogName) {
     $exe = Get-ChildItem $PSScriptRoot -Filter 'Install-WixInstallerDemo-*.exe' | Select-Object -Last 1
     if (-not $exe) { throw "No Install-WixInstallerDemo-*.exe in $PSScriptRoot. Run .\build.ps1 first." }
-    Invoke-Installer $exe.FullName "$Action /quiet /norestart /log `"$artifacts\$LogName.log`"" `
+    $null = Invoke-Installer $exe.FullName "$Action /quiet /norestart /log `"$artifacts\$LogName.log`"" `
         "$($exe.Name) $Action /quiet /log $LogName.log"
 }
 
@@ -236,7 +270,8 @@ function Invoke-Step($Title, [hashtable]$Expect, [scriptblock]$Run) {
     Write-Host "`n=== $Title ===" -ForegroundColor Cyan
     $before = Get-Snapshot
     $registryBefore = Get-RegistrySnapshot
-    & $Run
+    # Discards what the step returns, such as an exit code; its messages go straight to the host.
+    $null = & $Run
     Show-Changes $before (Get-Snapshot)
     Show-RegistryChanges $registryBefore (Get-RegistrySnapshot)
     Show-AppsEntries
@@ -264,19 +299,43 @@ function Assert-Clean {
 
 # Part 1: the main MSI on its own.
 # Each step lists what it should leave installed; anything left out should not be installed.
-Invoke-Step 'Install 1.0.0' @{ App = '1.0.0' } { Invoke-Msi '/i' '1.0.0' '1-install' }
+Invoke-Step 'Install 1.0.0' @{ App = '1.0.0' } { Invoke-Msi '/i' '1.0.0' '01-install' }
 # The upgrade removes retired.txt, which only 1.0.0 ships, and adds whats-new.txt.
-Invoke-Step 'Major upgrade to 1.1.0 (full MSI)' @{ App = '1.1.0' } { Invoke-Msi '/i' '1.1.0' '2-upgrade' }
-Invoke-Step 'Minor upgrade to 1.1.1 (patch)' @{ App = '1.1.1' } { Invoke-Patch '1.1.1' '3-patch' }
-# The patch keeps the ProductCode, so 1.1.1's ProductCode is the installed product's.
-Invoke-Step 'Uninstall' @{} { Invoke-Uninstall '1.1.1' '4-uninstall' }
+Invoke-Step 'Major upgrade to 1.1.0 (full MSI)' @{ App = '1.1.0' } { Invoke-Msi '/i' '1.1.0' '02-upgrade' }
+
+# Negative test: MajorUpgrade's DowngradeErrorMessage must stop an older version from installing
+# over a newer one. It has to fail for that reason, not another, and leave 1.1.0 as it was.
+Invoke-Step 'Downgrade to 1.0.0 is blocked' @{ App = '1.1.0' } {
+    $code = Invoke-Msi '/i' '1.0.0' '03-downgrade-blocked' -ExpectFailure
+    if ((Get-Content "$artifacts\03-downgrade-blocked.log" -Raw) -notmatch 'A newer version of .+ is already installed') {
+        throw "Installing 1.0.0 over 1.1.0 failed with $code, but not with the downgrade message. See 03-downgrade-blocked.log."
+    }
+    Write-Host "Blocked as expected (exit code $code): a newer version is already installed." -ForegroundColor Green
+}
+
+Invoke-Step 'Minor upgrade to 1.1.1 (patch)' @{ App = '1.1.1' } { Invoke-Patch '1.1.1' '04-patch' }
+# Removing the patch must put back exactly what 1.1.0 installed, then the patch is applied again.
+Invoke-Step 'Remove the patch (back to 1.1.0)' @{ App = '1.1.0' } { Invoke-PatchRemoval '1.1.1' '1.1.0' '05-patch-removal' }
+Invoke-Step 'Apply the patch again' @{ App = '1.1.1' } { Invoke-Patch '1.1.1' '06-patch-again' }
+
+# A repair must put back a file that was deleted, as the patched version ships it.
+Invoke-Step 'Repair restores a deleted file' @{ App = '1.1.1' } {
+    $deleted = "$($installDirs[0])\content\message.txt"
+    Remove-Item $deleted
+    if (Test-Path $deleted) { throw "Could not delete $deleted for the repair test." }
+    Write-Host "Deleted content\message.txt; the repair has to put it back."
+    # The patch keeps the ProductCode, so 1.1.1's ProductCode is the installed product's.
+    Invoke-Repair '1.1.1' '07-repair'
+}
+
+Invoke-Step 'Uninstall' @{} { Invoke-Uninstall '1.1.1' '08-uninstall' }
 Assert-Clean
 
 # Part 2: the bundle, which installs the shared MSI first, then the main one.
 Invoke-Step 'Install with the bundle (two chained MSIs)' @{ App = '1.1.1'; Shared = '1.0.0'; Bundle = '1.1.1' } {
-    Invoke-Bundle '/install' '5-bundle-install'
+    Invoke-Bundle '/install' '09-bundle-install'
 }
-Invoke-Step 'Uninstall the bundle' @{} { Invoke-Bundle '/uninstall' '6-bundle-uninstall' }
+Invoke-Step 'Uninstall the bundle' @{} { Invoke-Bundle '/uninstall' '10-bundle-uninstall' }
 Assert-Clean
 
 # Waits for a key so the window stays open, but not when automated with Azure for CI purposes.
